@@ -34,5 +34,12 @@ kotlin {
         getByName("wasmJsMain") {
             dependsOn(webMain)
         }
+
+        getByName("jsTest") {
+            dependencies {
+                implementation(kotlin("test"))
+                implementation(libs.kotlinx.coroutines.test)
+            }
+        }
     }
 }

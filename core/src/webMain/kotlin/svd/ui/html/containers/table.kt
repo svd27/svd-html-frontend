@@ -1,5 +1,6 @@
 package svd.ui.html.containers
 
+import kotlin.reflect.KProperty1
 import svd.ui.html.Tag
 import web.html.HTMLElement
 import web.html.HTMLTableElement
@@ -9,6 +10,46 @@ import web.html.HTMLTableRowElement
 import web.html.HTMLTableSectionElement
 
 class Table() : Container<HTMLTableElement>(Tag.Table)
+
+class TableColumn<T> internal constructor(
+    val header: String,
+    private val renderCell: TableRow.(T) -> Unit
+) {
+    internal fun render(row: TableRow, item: T) {
+        renderCell.invoke(row, item)
+    }
+}
+
+fun <T, V> tableColumn(
+    property: KProperty1<T, V>,
+    cellFactory: TableCell.(V) -> Unit = { value ->
+        element.textContent = value.toString()
+    }
+): TableColumn<T> = TableColumn(property.name) { item ->
+    cell {
+        cellFactory.invoke(this, property.get(item))
+    }
+}
+
+fun <T> Table.populate(items: Collection<T>, columns: List<TableColumn<T>>): Table {
+    header {
+        row {
+            columns.forEach { column ->
+                headerCell {
+                    element.textContent = column.header
+                }
+            }
+        }
+    }
+    body {
+        items.forEach { item ->
+            row {
+                columns.forEach { column -> column.render(this, item) }
+            }
+        }
+    }
+    return this
+}
 
 fun <T : HTMLElement> Container<T>.table(init: Table.() -> Unit): Table = Table().let { child ->
     add(child, init)
