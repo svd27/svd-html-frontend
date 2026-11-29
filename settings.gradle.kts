@@ -1,0 +1,26 @@
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+        mavenCentral()
+    }
+    plugins {
+        id("org.jetbrains.kotlin.multiplatform") version "2.4.21"
+    }
+}
+
+dependencyResolutionManagement {
+    repositories {
+        mavenCentral()
+    }
+
+    versionCatalogs {
+        create("kotlinWrappers") {
+            from("org.jetbrains.kotlin-wrappers:kotlin-wrappers-catalog:2026.9.1")
+        }
+    }
+}
+
+rootProject.name = "svd-html"
+include(":svd-html-core", ":svd-html-ballast")
+project(":svd-html-core").projectDir = file("core")
+project(":svd-html-ballast").projectDir = file("ballast")

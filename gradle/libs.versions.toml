@@ -1,0 +1,8 @@
+[versions]
+ballast = "5.1.0"
+coroutines = "1.9.0"
+
+[libraries]
+kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
+ballast-core = { module = "io.github.copper-leaf:ballast-core", version.ref = "ballast" }
+ballast-viewmodel = { module = "io.github.copper-leaf:ballast-viewmodel", version.ref = "ballast" }
