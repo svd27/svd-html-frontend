@@ -1,4 +1,5 @@
 plugins {
+    alias(libs.plugins.kotlinx.serialization)
     id("org.jetbrains.kotlin.multiplatform")
     id("com.google.devtools.ksp")
     id("io.kotest")
@@ -20,6 +21,7 @@ kotlin {
         getByName("commonMain") {
             dependencies {
                 implementation(libs.kotlinx.coroutines.core)
+                implementation(libs.kotlinx.serialization.json)
             }
         }
 

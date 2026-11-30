@@ -9,9 +9,10 @@ class Div() : Container<HTMLDivElement>(Tag.Div) {
     val special: String = "some"
 }
 
-fun<T: HTMLElement> Container<T>.div(init: Div.() -> Unit): Div = Div().let { child ->
-    add(child, init)
-    child
+fun <T : HTMLElement> Container<T>.div(id: String = "", init: Div.() -> Unit={}): Div = if (id.isBlank()) {
+    Div().also { child -> add(child, init) }
+} else {
+    keyedChild(id, ::Div, init)
 }
 
 class Button() : Container<HTMLButtonElement>(Tag.Button)

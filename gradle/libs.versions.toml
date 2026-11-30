@@ -1,8 +1,12 @@
 [versions]
+kotlin="2.4.21"
 ballast = "5.1.0"
 coroutines = "1.9.0"
 kotest = "6.2.7"
 ksp = "2.3.14"
+kotlinx-serialization = "1.13.0"
+kotlinnx-schema = "0.6.0"
+
 
 [libraries]
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
@@ -12,7 +16,11 @@ ballast-viewmodel = { module = "io.github.copper-leaf:ballast-viewmodel", versio
 kotest-framework-engine = { module = "io.kotest:kotest-framework-engine", version.ref = "kotest" }
 kotest-assertions-core = { module = "io.kotest:kotest-assertions-core", version.ref = "kotest" }
 kotest-runner-junit5 = { module = "io.kotest:kotest-runner-junit5", version.ref = "kotest" }
+kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
+kotlinx-serialization-schema = { module = "org.jetbrains.kotlinx:kotlinx-schema-generator-json", version.ref = "kotlinnx-schema" }
+
 
 [plugins]
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 kotest = { id = "io.kotest", version.ref = "kotest" }
+kotlinx-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }

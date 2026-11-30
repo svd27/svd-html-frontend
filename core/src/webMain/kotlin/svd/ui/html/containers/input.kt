@@ -3,9 +3,10 @@
 package svd.ui.html.containers
 
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import svd.ui.html.Tag
 import web.html.HTMLInputElement
+import web.html.HTMLSelectElement
+import web.html.HTMLTextAreaElement
 import web.html.HTMLElement
 import web.html.InputType as WebInputType
 import kotlin.js.toJsString
@@ -14,7 +15,9 @@ import kotlin.js.unsafeCast
 interface ValueContainer<T: HTMLElement> : IContainer<T> {
     var value: String
 
-    fun valueChangesFlow(): Flow<String> = eventFlow("input").map { value }
+    fun constraintValidationError(): String? = null
+
+    fun valueChangesFlow(): Flow<String> = mappedEventFlow("input") { value }
 
     fun bindValue(values: Flow<String>) {
         bindValues(values) { value = it }
@@ -63,6 +66,9 @@ abstract class Input(type: InputType) : Container<HTMLInputElement>(Tag.Input), 
             element.value = value
         }
 
+    override fun constraintValidationError(): String? =
+        if (element.checkValidity()) null else element.validationMessage
+
 }
 
 class TextInput() : Input(InputType.TEXT)
@@ -79,4 +85,36 @@ fun <T : HTMLElement> Container<T>.passwordInput(init: PasswordInput.() -> Unit)
         add(child, init)
         child
     }
+
+class Select() : Container<HTMLSelectElement>(Tag.Select), ValueContainer<HTMLSelectElement> {
+    override var value: String
+        get() = element.value
+        set(value) {
+            element.value = value
+        }
+
+    override fun constraintValidationError(): String? =
+        if (element.checkValidity()) null else element.validationMessage
+}
+
+fun <T : HTMLElement> Container<T>.select(init: Select.() -> Unit): Select = Select().let { child ->
+    add(child, init)
+    child
+}
+
+class TextArea() : Container<HTMLTextAreaElement>(Tag.Textarea), ValueContainer<HTMLTextAreaElement> {
+    override var value: String
+        get() = element.value
+        set(value) {
+            element.value = value
+        }
+
+    override fun constraintValidationError(): String? =
+        if (element.checkValidity()) null else element.validationMessage
+}
+
+fun <T : HTMLElement> Container<T>.textArea(init: TextArea.() -> Unit): TextArea = TextArea().let { child ->
+    add(child, init)
+    child
+}
 
