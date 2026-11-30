@@ -11,7 +11,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.launch
 import svd.ui.html.Color
-import svd.ui.html.LifecycleRegistry
 import svd.ui.html.Tag
 import svd.ui.html.addChildId
 import svd.ui.html.getChildId
@@ -34,7 +33,97 @@ private val pointerEnterEventType: EventType<Event> = js("'pointerenter'")
 private val pointerLeaveEventType: EventType<Event> = js("'pointerleave'")
 private val clickEventType: EventType<Event> = js("'click'")
 
+private class ManagedChild(
+    val container: Container<*>,
+    initialize: () -> Unit
+) {
+    private var initialize: (() -> Unit)? = initialize
+
+    fun initialize() {
+        val initialize = initialize ?: return
+        this.initialize = null
+        initialize()
+    }
+}
+
+private class ContainerLifecycle {
+    private var childrenById: MutableMap<String, ManagedChild>? = null
+    private var jobs: MutableSet<Job>? = null
+    private var eventDisposers: MutableSet<() -> Unit>? = null
+
+    val isEmpty: Boolean
+        get() = childrenById == null && jobs == null && eventDisposers == null
+
+    fun addChild(id: String, container: Container<*>, initialize: () -> Unit) {
+        val children = childrenById ?: linkedMapOf<String, ManagedChild>().also { childrenById = it }
+        check(id !in children) { "A managed child with ID $id already exists" }
+        children[id] = ManagedChild(container, initialize)
+    }
+
+    fun initializeChild(id: String, element: HTMLElement) {
+        childrenById?.get(id)
+            ?.takeIf { it.container.element == element }
+            ?.initialize()
+    }
+
+    fun disposeChild(id: String, element: HTMLElement) {
+        val children = childrenById ?: return
+        val child = children[id]?.takeIf { it.container.element == element } ?: return
+        children.remove(id)
+        if (children.isEmpty()) childrenById = null
+        child.container.dispose()
+    }
+
+    fun child(id: String): Container<*>? = childrenById?.get(id)?.container
+
+    fun attachedChildIds(parent: HTMLElement): Set<String> = childrenById
+        ?.filterValues { it.container.element.parentNode == parent }
+        ?.keys
+        ?: emptySet()
+
+    fun addJob(job: Job) {
+        val activeJobs = jobs ?: mutableSetOf<Job>().also { jobs = it }
+        activeJobs.add(job)
+    }
+
+    fun removeJob(job: Job) {
+        val activeJobs = jobs ?: return
+        activeJobs.remove(job)
+        if (activeJobs.isEmpty()) jobs = null
+    }
+
+    fun addEventDisposer(disposer: () -> Unit) {
+        val disposers = eventDisposers ?: mutableSetOf<() -> Unit>().also { eventDisposers = it }
+        disposers.add(disposer)
+    }
+
+    fun removeEventDisposer(disposer: () -> Unit) {
+        val disposers = eventDisposers ?: return
+        disposers.remove(disposer)
+        if (disposers.isEmpty()) eventDisposers = null
+    }
+
+    fun dispose() {
+        val disposers = eventDisposers?.toList().orEmpty()
+        eventDisposers = null
+        disposers.forEach { it() }
+
+        val activeJobs = jobs?.toList().orEmpty()
+        jobs = null
+        activeJobs.forEach { it.cancel() }
+
+        val children = childrenById?.values?.toList().orEmpty()
+        childrenById = null
+        children.forEach { it.container.dispose() }
+    }
+}
+
 open class Component(val node: Node)
+
+enum class AddPolicy {
+    APPEND,
+    REMOVE
+}
 
 interface IContainer<T: HTMLElement> {
     fun eventFlow(type: String): Flow<Event>
@@ -45,58 +134,77 @@ interface IContainer<T: HTMLElement> {
 open class Container<T: HTMLElement>(tag: Tag<T>) : Component(tag.create()), IContainer<T> {
     @Suppress("UNCHECKED_CAST")
     val  element : T = super.node as T
-    private var children = 0
-    private var inits = LifecycleRegistry()
-    private val childContainers = mutableSetOf<Container<*>>()
-    private val flowBindingJobs = mutableSetOf<Job>()
-    private val eventDisposers = mutableSetOf<() -> Unit>()
-    private val eventHandlerJobs = mutableSetOf<Job>()
+    var addPolicy: AddPolicy = AddPolicy.APPEND
+    private var nextChildId = 0
+    private var lifecycle: ContainerLifecycle? = null
     private var disposed = false
     protected val observer = MutationObserver { arr, _ ->
+        val removedNodes = mutableSetOf<HTMLElement>()
         for (element1 in arr) {
             element1.let { mutationRecord ->
                 mutationRecord.addedNodes.forEach { node ->
                     if (node is HTMLElement) {
-                        node.getChildId()?.let { inits.init(it) }
+                        node.getChildId()?.let { lifecycle?.initializeChild(it, node) }
                     }
                 }
                 mutationRecord.removedNodes.forEach { node ->
                     if (node is HTMLElement) {
-                        node.getChildId()?.let { inits.dispose(it) }
+                        removedNodes.add(node)
                     }
                 }
             }
         }
-    }
-
-    protected fun afterRegistry(id: String, initCalls: List<() -> Unit>, disposes: List<() -> Unit>) {
-        initCalls.forEach { inits.registerInit(id, it) }
-        disposes.forEach { inits.registerDisposers(id, it) }
+        removedNodes.forEach { node ->
+            if (node.parentNode != element) {
+                node.getChildId()?.let { lifecycle?.disposeChild(it, node) }
+            }
+        }
     }
 
     init {
         observer.observe(this@Container.element, mutationObserverInit(childList = true))
-        element.getChildId()?.let { }
     }
 
     operator fun String.unaryPlus() = addText(this)
 
+    private fun prepareForAdd() {
+        if (addPolicy == AddPolicy.REMOVE) {
+            element.textContent = ""
+        }
+    }
+
     internal fun <T : Container<*>> add(child: T, init: T.() -> Unit) {
-        val id = children++.toString()
+        prepareForAdd()
+        val id = nextChildId++.toString()
         child.element.addChildId(id)
-        childContainers.add(child)
-        this@Container.afterRegistry(
-            id,
-            listOf({ child.init() }),
-            listOf({
-                child.dispose()
-                childContainers.remove(child)
-            })
-        )
+        lifecycleOrCreate().addChild(id, child) { child.init() }
         this@Container.element.append(child.element)
     }
 
-    fun addText(text: String) = element.append(text)
+    fun reorderChildren(orderedChildren: List<Container<*>>) {
+        val currentLifecycle = lifecycle
+        val orderedIds = orderedChildren.map { child ->
+            val id = requireNotNull(child.element.getChildId()) { "A reordered child must have a managed child ID" }
+            require(currentLifecycle?.child(id) === child) { "A reordered child must be managed by this container" }
+            id
+        }
+        val orderedSet = orderedIds.toSet()
+        val attachedChildren = currentLifecycle?.attachedChildIds(element).orEmpty()
+        require(
+            orderedSet.size == orderedIds.size &&
+                orderedSet == attachedChildren
+        ) { "Reordering requires every attached managed child exactly once" }
+
+        orderedIds.forEach { id ->
+            val child = checkNotNull(currentLifecycle?.child(id))
+            element.append(child.element)
+        }
+    }
+
+    fun addText(text: String) {
+        prepareForAdd()
+        element.append(text)
+    }
 
     var className: String
         get() = element.className.toString()
@@ -201,8 +309,12 @@ open class Container<T: HTMLElement>(tag: Tag<T>) : Component(tag.create()), ICo
             disposer()
             return null
         }
-        eventDisposers.add(disposer)
-        return { eventDisposers.remove(disposer) }
+        val state = lifecycleOrCreate()
+        state.addEventDisposer(disposer)
+        return {
+            state.removeEventDisposer(disposer)
+            releaseLifecycleIfEmpty(state)
+        }
     }
 
     internal fun <E : Event> addEventListener(type: EventType<E>, listener: (E) -> Unit) {
@@ -217,8 +329,7 @@ open class Container<T: HTMLElement>(tag: Tag<T>) : Component(tag.create()), ICo
     internal fun launchEventHandler(block: suspend () -> Unit) {
         if (disposed) return
         val job = element.nearestCoroutineScope().launch { block() }
-        eventHandlerJobs.add(job)
-        job.invokeOnCompletion { eventHandlerJobs.remove(job) }
+        trackJob(job)
     }
 
     internal fun provideCoroutineScope(parentScope: CoroutineScope) {
@@ -226,26 +337,41 @@ open class Container<T: HTMLElement>(tag: Tag<T>) : Component(tag.create()), ICo
     }
 
     override fun <T> bindValues(values: Flow<T>, applyValue: (T) -> Unit) {
+        if (disposed) return
         val job = element.nearestCoroutineScope().launch {
             values.collect(applyValue)
         }
-        flowBindingJobs.add(job)
-        job.invokeOnCompletion { flowBindingJobs.remove(job) }
+        trackJob(job)
     }
 
     internal fun dispose() {
         if (disposed) return
         disposed = true
-        eventDisposers.toList().forEach { it() }
-        eventDisposers.clear()
-        eventHandlerJobs.toList().forEach { it.cancel() }
-        eventHandlerJobs.clear()
-        childContainers.toList().forEach { it.dispose() }
-        childContainers.clear()
-        flowBindingJobs.toList().forEach { it.cancel() }
-        flowBindingJobs.clear()
+        val state = lifecycle
+        lifecycle = null
+        state?.dispose()
         observer.disconnect()
         element.removeCoroutineScope()
+    }
+
+    private fun lifecycleOrCreate(): ContainerLifecycle = lifecycle
+        ?: ContainerLifecycle().also { lifecycle = it }
+
+    private fun releaseLifecycleIfEmpty(state: ContainerLifecycle) {
+        if (lifecycle === state && state.isEmpty) lifecycle = null
+    }
+
+    private fun trackJob(job: Job) {
+        if (disposed) {
+            job.cancel()
+            return
+        }
+        val state = lifecycleOrCreate()
+        state.addJob(job)
+        job.invokeOnCompletion {
+            state.removeJob(job)
+            releaseLifecycleIfEmpty(state)
+        }
     }
 }
 

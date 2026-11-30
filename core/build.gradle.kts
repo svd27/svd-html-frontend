@@ -1,5 +1,7 @@
 plugins {
     id("org.jetbrains.kotlin.multiplatform")
+    id("com.google.devtools.ksp")
+    id("io.kotest")
 }
 
 kotlin {
@@ -35,11 +37,28 @@ kotlin {
             dependsOn(webMain)
         }
 
-        getByName("jsTest") {
+        getByName("commonTest") {
             dependencies {
                 implementation(kotlin("test"))
+                implementation(libs.kotest.framework.engine)
+                implementation(libs.kotest.assertions.core)
+            }
+        }
+
+        getByName("jsTest") {
+            dependencies {
                 implementation(libs.kotlinx.coroutines.test)
             }
         }
+
+        getByName("jvmTest") {
+            dependencies {
+                implementation(libs.kotest.runner.junit5)
+            }
+        }
     }
+}
+
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    useJUnitPlatform()
 }
