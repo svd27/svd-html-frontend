@@ -258,14 +258,95 @@ class ContainerBindingsTest : FunSpec({
         wrappers.map { it.element.textContent } shouldContainExactly listOf("one", "two")
         removeManagedChild(root, container, host)
     }
+
+    test("state wrapper fields can be reused across inputs and keep state authoritative") {
+        val viewModel = TestViewModel()
+        val fields = TestStateWrapper(viewModel)
+        lateinit var root: Container<*>
+        lateinit var first: TextInput
+        lateinit var mirror: TextInput
+        lateinit var second: TextInput
+        val host = mountApplication {
+            root = this
+            first = textInput {}
+            mirror = textInput {}
+            second = textInput {}
+        }
+        awaitBrowserEventLoop()
+
+        first.bindTo(fields.value)
+        mirror.bindTo(fields.value)
+        second.bindTo(fields.otherValue)
+        awaitBrowserEventLoop()
+
+        first.value shouldBe "initial"
+        mirror.value shouldBe "initial"
+        second.value shouldBe "other initial"
+
+        first.value = "updated"
+        first.element.dispatchEvent(Event(inputEventType))
+        awaitBrowserEventLoop()
+
+        first.value shouldBe "updated"
+        mirror.value shouldBe "updated"
+        second.value shouldBe "other initial"
+        viewModel.handledInputs.toList() shouldContainExactly listOf(TestInput.SetValue("updated"))
+
+        second.value = "other updated"
+        second.element.dispatchEvent(Event(inputEventType))
+        awaitBrowserEventLoop()
+
+        first.value shouldBe "updated"
+        mirror.value shouldBe "updated"
+        second.value shouldBe "other updated"
+        viewModel.handledInputs.toList() shouldContainExactly listOf(
+            TestInput.SetValue("updated"),
+            TestInput.SetOtherValue("other updated")
+        )
+
+        root.element.removeChild(first.element)
+        awaitBrowserEventLoop()
+        first.value = "ignored after removal"
+        first.element.dispatchEvent(Event(inputEventType))
+        awaitBrowserEventLoop()
+        viewModel.handledInputs.size shouldBe 2
+        removeManagedChild(root, mirror, host)
+    }
+
+    test("state wrapper field can skip initial state and receive later changes") {
+        val viewModel = TestViewModel()
+        val fields = TestStateWrapper(viewModel)
+        lateinit var root: Container<*>
+        lateinit var input: TextInput
+        val host = mountApplication {
+            root = this
+            input = textInput {}
+        }
+        awaitBrowserEventLoop()
+        input.value = "before binding"
+
+        input.bindTo(fields.value, emitInitialState = false)
+        awaitBrowserEventLoop()
+        input.value shouldBe "before binding"
+
+        viewModel.send(TestInput.SetValue("updated"))
+        awaitBrowserEventLoop()
+        input.value shouldBe "updated"
+        removeManagedChild(root, input, host)
+    }
 })
 
-private data class TestState(val value: String, val items: List<TestItem> = emptyList())
+private data class TestState(
+    val value: String,
+    val items: List<TestItem> = emptyList(),
+    val otherValue: String = "other initial"
+)
 private data class TestItem(val id: Int, val name: String)
 
 private sealed interface TestInput {
     data class SetValue(val value: String) : TestInput
     data class SetItems(val items: List<TestItem>) : TestInput
+    data class SetOtherValue(val value: String) : TestInput
 }
 
 private sealed interface TestEvent {
@@ -287,6 +368,7 @@ private class TestViewModel : BallastViewModel<TestInput, TestEvent, TestState> 
         when (element) {
             is TestInput.SetValue -> state.value = state.value.copy(value = element.value)
             is TestInput.SetItems -> state.value = state.value.copy(items = element.items)
+            is TestInput.SetOtherValue -> state.value = state.value.copy(otherValue = element.value)
         }
     }
 
@@ -295,6 +377,19 @@ private class TestViewModel : BallastViewModel<TestInput, TestEvent, TestState> 
     override fun close() {
         unusedInputChannel.close()
     }
+}
+
+private class TestStateWrapper(
+    override val viewModel: TestViewModel
+) : StateWrapper<TestInput, TestEvent, TestState> {
+    val value = field(
+        value = { it.value },
+        onChange = { TestInput.SetValue(it) }
+    )
+    val otherValue = field(
+        value = { it.otherValue },
+        onChange = { TestInput.SetOtherValue(it) }
+    )
 }
 
 private var nextApplicationId = 0

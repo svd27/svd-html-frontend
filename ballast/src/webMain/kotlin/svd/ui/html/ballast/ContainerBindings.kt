@@ -53,6 +53,11 @@ fun <C : ValueContainer<*>, Inputs : Any, Events : Any, State : Any> C.bindTo(
 }
 
 fun <C : ValueContainer<*>, Inputs : Any, Events : Any, State : Any> C.bindTo(
+    field: StateField<Inputs, Events, State>,
+    emitInitialState: Boolean = true
+) = bindTo(field.viewModel, emitInitialState, field.value, field.onChange)
+
+fun <C : ValueContainer<*>, Inputs : Any, Events : Any, State : Any> C.bindTo(
     viewModel: BallastViewModel<Inputs, Events, State>,
     events: Flow<Events>,
     input: (String) -> Inputs,

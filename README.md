@@ -35,6 +35,23 @@ div {
 
 `bind` observes the ViewModel's state, including its current value once when collection starts, and updates the container until it is disposed. State-based `bindTo` and `select` also deliver the current state by default. Pass `emitInitialState = false` to any of them to skip that first value for each subscription and receive only subsequent state updates. Collection starts asynchronously for container bindings, so the current value is the one at subscription time. `bindTo` also sends each input value to the ViewModel with suspending `send`; ViewModel state is authoritative and updates the input when its selected value changes. The bindings are canceled with the container, but they do not cancel or own the ViewModel.
 
+For reusable field selectors and input mappings, implement `StateWrapper` and declare fields once:
+
+```kotlin
+class ProfileFields(
+    override val viewModel: ProfileViewModel
+) : StateWrapper<ProfileInputs, ProfileEvents, ProfileState> {
+    val name = field(
+        value = { state -> state.name },
+        onChange = { name -> ProfileInputs.NameChanged(name) }
+    )
+}
+
+textInput { bindTo(profileFields.name) }
+```
+
+Each field holds its ViewModel and mapping functions, so it can be reused by multiple containers. It does not own the ViewModel or its lifecycle; each container binding is disposed with that container. Field values come from state, so one-shot events are not needed to synchronize ordinary values. The `emitInitialState` option is also available on field bindings.
+
 ```kotlin
 bind(viewModel, emitInitialState = false) { state -> +state.title }
 ```
