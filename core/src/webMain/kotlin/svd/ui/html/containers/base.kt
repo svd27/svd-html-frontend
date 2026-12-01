@@ -6,14 +6,10 @@ import js.array.iterator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.launch
 import svd.ui.html.*
-import web.cssom.ClassName
 import web.dom.Node
-import web.dom.document
 import web.events.Event
 import web.events.EventType
 import web.events.addEventListener
@@ -21,141 +17,6 @@ import web.events.removeEventListener
 import web.html.HTMLElement
 import web.mutation.MutationObserver
 import kotlin.reflect.KClass
-
-private const val generatedChildIdPrefix = "\uE000"
-private val pointerEnterEventType: EventType<Event> = js("'pointerenter'")
-private val pointerLeaveEventType: EventType<Event> = js("'pointerleave'")
-private val clickEventType: EventType<Event> = js("'click'")
-
-private class ManagedChild(
-    val container: Container<*>,
-    initialize: () -> Unit,
-    val collectionManaged: Boolean
-) {
-    private var initialize: (() -> Unit)? = initialize
-
-    fun initialize() {
-        val initialize = initialize ?: return
-        this.initialize = null
-        initialize()
-    }
-}
-
-private class ContainerLifecycle {
-    private var childrenById: MutableMap<String, ManagedChild>? = null
-    private var jobs: MutableSet<Job>? = null
-    private var eventDisposers: MutableSet<() -> Unit>? = null
-    private var contentDisposers: MutableSet<() -> Unit>? = null
-
-    val isEmpty: Boolean
-        get() = childrenById == null && jobs == null && eventDisposers == null && contentDisposers == null
-
-    fun addChild(
-        id: String,
-        container: Container<*>,
-        initialize: () -> Unit,
-        collectionManaged: Boolean = false
-    ) {
-        val children = childrenById ?: linkedMapOf<String, ManagedChild>().also { childrenById = it }
-        check(id !in children) { "A managed child with ID $id already exists" }
-        children[id] = ManagedChild(container, initialize, collectionManaged)
-    }
-
-    fun initializeChild(id: String, element: HTMLElement) {
-        childrenById?.get(id)
-            ?.takeIf { it.container.element == element }
-            ?.initialize()
-    }
-
-    fun disposeChild(id: String, element: HTMLElement) {
-        val children = childrenById ?: return
-        val child = children[id]?.takeIf { it.container.element == element } ?: return
-        children.remove(id)
-        if (children.isEmpty()) childrenById = null
-        child.container.dispose()
-    }
-
-    fun child(id: String): Container<*>? = childrenById?.get(id)?.container
-
-    fun isCollectionManaged(id: String): Boolean = childrenById?.get(id)?.collectionManaged == true
-
-    fun removeKeyedChildrenExcept(keys: Set<String>): List<Pair<String, ManagedChild>> {
-        val children = childrenById ?: return emptyList()
-        val removed = children
-            .filter { (id, managed) -> !managed.collectionManaged && !id.startsWith(generatedChildIdPrefix) && id !in keys }
-            .map { (id, managed) -> id to managed }
-        removed.forEach { (id, managed) ->
-            if (children[id] === managed) children.remove(id)
-        }
-        if (childrenById?.isEmpty() == true) childrenById = null
-        return removed
-    }
-
-    fun removeManagedChildren(): List<Pair<String, ManagedChild>> {
-        val children = childrenById?.toList().orEmpty()
-        childrenById = null
-        return children
-    }
-
-    fun attachedChildIds(parent: HTMLElement): Set<String> = childrenById
-        ?.filterValues { it.container.element.parentNode == parent }
-        ?.keys
-        ?: emptySet()
-
-    fun addJob(job: Job) {
-        val activeJobs = jobs ?: mutableSetOf<Job>().also { jobs = it }
-        activeJobs.add(job)
-    }
-
-    fun removeJob(job: Job) {
-        val activeJobs = jobs ?: return
-        activeJobs.remove(job)
-        if (activeJobs.isEmpty()) jobs = null
-    }
-
-    fun addEventDisposer(disposer: () -> Unit) {
-        val disposers = eventDisposers ?: mutableSetOf<() -> Unit>().also { eventDisposers = it }
-        disposers.add(disposer)
-    }
-
-    fun removeEventDisposer(disposer: () -> Unit) {
-        val disposers = eventDisposers ?: return
-        disposers.remove(disposer)
-        if (disposers.isEmpty()) eventDisposers = null
-    }
-
-    fun addContentDisposer(disposer: () -> Unit) {
-        val disposers = contentDisposers ?: mutableSetOf<() -> Unit>().also { contentDisposers = it }
-        disposers.add(disposer)
-    }
-
-    fun removeContentDisposer(disposer: () -> Unit) {
-        val disposers = contentDisposers ?: return
-        disposers.remove(disposer)
-        if (disposers.isEmpty()) contentDisposers = null
-    }
-
-    fun clearContent() {
-        val disposers = contentDisposers?.toList().orEmpty()
-        contentDisposers = null
-        disposers.forEach { it() }
-    }
-
-    fun dispose() {
-        clearContent()
-        val disposers = eventDisposers?.toList().orEmpty()
-        eventDisposers = null
-        disposers.forEach { it() }
-
-        val activeJobs = jobs?.toList().orEmpty()
-        jobs = null
-        activeJobs.forEach { it.cancel() }
-
-        val children = childrenById?.values?.toList().orEmpty()
-        childrenById = null
-        children.forEach { it.container.dispose() }
-    }
-}
 
 open class Component(val node: Node)
 
@@ -173,10 +34,10 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
         get() = element.getChildId().orEmpty()
     var addPolicy: AddPolicy = AddPolicy.APPEND
     private var nextChildId = 0
-    private var lifecycle: ContainerLifecycle? = null
+    internal var lifecycle: ContainerLifecycle? = null
     private var disposed = false
-    private var activeRenderKeys: MutableList<String>? = null
-    private var keyedRenderAnchor: Node? = null
+    internal var activeRenderKeys: MutableList<String>? = null
+    internal var keyedRenderAnchor: Node? = null
     protected val observer = MutationObserver { arr, _ ->
         val removedNodes = mutableSetOf<HTMLElement>()
         for (element1 in arr) {
@@ -214,7 +75,7 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
 
     private fun prepareForAdd() {
         if (addPolicy == AddPolicy.REMOVE) {
-            clearManagedContent()
+            clearManagedContentInternal()
             element.textContent = ""
         }
     }
@@ -323,184 +184,20 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
         return job
     }
 
-    fun render(block: () -> Unit) {
-        val previousKeys = activeRenderKeys
-        val keys = mutableListOf<String>()
-        activeRenderKeys = keys
-        try {
-            block()
-        } finally {
-            activeRenderKeys = previousKeys
-            if (previousKeys != null) {
-                previousKeys.addAll(keys)
-            } else {
-                reconcileKeyedChildren(keys)
-            }
-        }
-    }
+    fun render(block: () -> Unit) = renderManagedChildren(block)
 
-    private fun reconcileKeyedChildren(keys: List<String>) {
-        val state = lifecycle
-        val removed = state?.removeKeyedChildrenExcept(keys.toSet()).orEmpty()
-        removed.forEach { (_, managed) ->
-            if (managed.container.element.parentNode == element) element.removeChild(managed.container.element)
-            managed.container.dispose()
-        }
-
-        if (keys.isEmpty()) {
-            keyedRenderAnchor?.let { anchor ->
-                if (anchor.parentNode == element) element.removeChild(anchor)
-            }
-            keyedRenderAnchor = null
-        } else {
-            val anchor = ensureKeyedRenderAnchor()
-            keys.forEach { key ->
-                val child = state?.child(key) ?: return@forEach
-                element.insertBefore(child.element, anchor)
-            }
-        }
-        state?.let(::releaseLifecycleIfEmpty)
-    }
-
-    private fun ensureKeyedRenderAnchor(): Node = keyedRenderAnchor
-        ?.takeIf { it.parentNode == element }
-        ?: document.createComment("managed children").also {
-            element.appendChild(it)
-            keyedRenderAnchor = it
-        }
-
-    private fun clearManagedContent() {
-        lifecycle?.clearContent()
-        val children = lifecycle?.removeManagedChildren().orEmpty()
-        children.forEach { (_, managed) -> managed.container.dispose() }
-        keyedRenderAnchor?.let { anchor ->
-            if (anchor.parentNode == element) element.removeChild(anchor)
-        }
-        keyedRenderAnchor = null
-        lifecycle?.let(::releaseLifecycleIfEmpty)
-    }
-
-    fun reorderChildren(orderedChildren: List<Container<*>>) {
-        val currentLifecycle = lifecycle
-        val orderedIds = orderedChildren.map { child ->
-            val id = requireNotNull(child.element.getChildId()) { "A reordered child must have a managed child ID" }
-            require(currentLifecycle?.child(id) === child) { "A reordered child must be managed by this container" }
-            id
-        }
-        val orderedSet = orderedIds.toSet()
-        val attachedChildren = currentLifecycle?.attachedChildIds(element).orEmpty()
-        require(
-            orderedSet.size == orderedIds.size &&
-                orderedSet == attachedChildren
-        ) { "Reordering requires every attached managed child exactly once" }
-
-        orderedIds.forEach { id ->
-            val child = checkNotNull(currentLifecycle?.child(id))
-            element.append(child.element)
-        }
-    }
+    fun reorderChildren(orderedChildren: List<Container<*>>) = reorderManagedChildren(orderedChildren)
 
     fun setText(text: String) {
-        clearManagedContent()
+        clearManagedContentInternal()
         element.textContent = text
     }
-
-    var className: String
-        get() = element.className.toString()
-        set(value) {
-            element.className = value.toJsString().unsafeCast<ClassName>()
-        }
-
-    fun hasClass(className: String): Boolean =
-        element.classList.contains(className.toJsString().unsafeCast<ClassName>())
-
-    fun addClass(vararg className: String) = className.forEach { element.classList.add(it.toJsString().unsafeCast<ClassName>()) }
-
-    fun removeClass(vararg  className: String) = className.forEach { element.classList.remove(it.toJsString().unsafeCast<ClassName>()) }
-
-    fun <U> bindAttribute(
-        name: String,
-        values: Flow<U>,
-        valueToString: Container<T>.(U) -> String? = { value -> value?.toString() }
-    ) {
-        bindValues(values) { value ->
-            this@Container.valueToString(value)?.let { element.setAttribute(name, it) }
-                ?: element.removeAttribute(name)
-        }
-    }
-
-    fun <T> bindStyle(
-        property: String,
-        values: Flow<T>,
-        valueToString: (T) -> String? = { value -> value?.toString() }
-    ) {
-        bindValues(values) { value ->
-            valueToString(value)?.let { element.style.setProperty(property, it) }
-                ?: element.style.removeProperty(property)
-        }
-    }
-
-    fun bindBackgroundColor(values: Flow<Color?>) {
-        bindStyle("background-color", values) { color -> color?.cssValue }
-    }
-
-    fun clickedFlow(): Flow<Event> = eventFlow(clickEventType)
-
-    fun changedFlow(): Flow<Event> = eventFlow("change")
-
-    fun inputFlow(): Flow<Event> = eventFlow("input")
-
-    fun submittedFlow(): Flow<Event> = eventFlow("submit")
-
-    fun focusedFlow(): Flow<Event> = eventFlow("focus")
-
-    fun blurredFlow(): Flow<Event> = eventFlow("blur")
-
-    fun pointerEnteredFlow(): Flow<Event> = eventFlow(pointerEnterEventType)
-
-    fun pointerExitedFlow(): Flow<Event> = eventFlow(pointerLeaveEventType)
-
-    fun pointerLeftFlow(): Flow<Event> = pointerExitedFlow()
-
-    fun keyDownFlow(): Flow<Event> = eventFlow("keydown")
-
-    fun keyUpFlow(): Flow<Event> = eventFlow("keyup")
-
-    val clickEvents: Flow<Event>
-        get() = clickedFlow()
-
-    val pointerEnterEvents: Flow<Event>
-        get() = pointerEnteredFlow()
-
-    val pointerExitEvents: Flow<Event>
-        get() = pointerExitedFlow()
-
-    fun eventFlow(type: String): Flow<Event> = eventFlow(type.toJsString().unsafeCast<EventType<Event>>())
-
-    fun <U> mappedEventFlow(type: String, transform: Container<T>.(Event) -> U): Flow<U> =
-        mappedEventFlow(type.toJsString().unsafeCast<EventType<Event>>(), transform)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     fun <E : Event> eventFlow(type: EventType<E>): Flow<E> = mappedEventFlow(type) { it }
 
-    protected fun <E : Event, U> mappedEventFlow(type: EventType<E>, transform: Container<T>.(E) -> U): Flow<U> = callbackFlow {
-        val listener: (E) -> Unit = listener@{ event ->
-            if (trySend(transform(event)).isFailure) return@listener
-        }
-        val disposeSubscription = {
-            element.removeEventListener(type, listener)
-            close()
-            Unit
-        }
-        val unregisterDisposer = registerEventDisposer(disposeSubscription)
-            ?: return@callbackFlow
-
-        element.addEventListener(type, listener)
-        awaitClose {
-            element.removeEventListener(type, listener)
-            unregisterDisposer()
-        }
-    }
+    protected fun <E : Event, U> mappedEventFlow(type: EventType<E>, transform: Container<T>.(E) -> U): Flow<U> =
+        containerMappedEventFlow(type, transform)
 
     private fun registerEventDisposer(disposer: () -> Unit): (() -> Unit)? {
         if (disposed) {
@@ -559,10 +256,6 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
     private fun lifecycleOrCreate(): ContainerLifecycle = lifecycle
         ?: ContainerLifecycle().also { lifecycle = it }
 
-    private fun releaseLifecycleIfEmpty(state: ContainerLifecycle) {
-        if (lifecycle === state && state.isEmpty) lifecycle = null
-    }
-
     private fun trackJob(job: Job) {
         if (disposed) {
             job.cancel()
@@ -577,27 +270,8 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
     }
 }
 
-class ContainerEventHandlers<T : Container<*>> internal constructor(private val container: T) {
-    fun enter(handler: suspend T.(Event) -> Unit) {
-        container.addEventListener(pointerEnterEventType) { event: Event ->
-            container.launchEventHandler { container.handler(event) }
-        }
-    }
-
-    fun exit(handler: suspend T.(Event) -> Unit) {
-        container.addEventListener(pointerLeaveEventType) { event: Event ->
-            container.launchEventHandler { container.handler(event) }
-        }
-    }
-
-    fun click(handler: suspend T.(Event) -> Unit) {
-        container.addEventListener(clickEventType) { event: Event ->
-            container.launchEventHandler { container.handler(event) }
-        }
-    }
+internal fun Container<*>.releaseLifecycleIfEmpty(state: ContainerLifecycle) {
+    if (lifecycle === state && state.isEmpty) lifecycle = null
 }
 
-fun <T : Container<*>> T.onEvent(init: ContainerEventHandlers<T>.() -> Unit) {
-    ContainerEventHandlers(this).init()
-}
 

@@ -20,6 +20,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import web.events.Event
 import web.events.EventType
+import kotlin.time.Duration.Companion.milliseconds
 
 class TableTest {
     private data class Person(val id: Int, val name: String, val age: Int)
@@ -37,7 +38,7 @@ class TableTest {
             )
         )
 
-        withContext(Dispatchers.Main) { delay(1) }
+        withContext(Dispatchers.Main) { delay(1.milliseconds) }
         val html = table.element.innerHTML.toString()
         assertContains(html, "name</th>")
         assertContains(html, "age</th>")

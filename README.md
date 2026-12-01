@@ -13,6 +13,8 @@ The goal is a reactive Kotlin frontend library inspired by KVision and fritz2, w
 
 The Kotlin wrappers should remain thin and keep per-container data to a minimum, avoiding unnecessary runtime state and memory use in the browser. Reactive behavior should build on lifecycle-bound flows and focused container APIs rather than requiring every value to be wrapped in a heavyweight abstraction. For example, a static class can be assigned with `className = "flex"`; flow-driven class updates can currently use `bindValues(classNames) { className = it }`. A convenience such as `className(classNames)` may be offered later, but is not part of the API yet.
 
+Container convenience APIs such as `className`, `bindAttribute`, and `clickedFlow` are extensions in `svd.ui.html.containers`; import them explicitly or use a package wildcard import when calling them from another package.
+
 The core module is intended to remain independent of state-management libraries. Ballast support is optional and provided by `svd-html-ballast`, so applications can choose it without making the core HTML API depend on Ballast.
 
 The Ballast module provides lifecycle-bound container bindings in its browser source set:
