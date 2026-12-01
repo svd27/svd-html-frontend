@@ -1,20 +1,15 @@
 package svd.ui.html.containers
 
-import kotlin.reflect.KProperty1
 import svd.ui.html.Tag
-import web.html.HTMLElement
-import web.html.HTMLTableElement
-import web.html.HTMLTableCellElement
-import web.html.HTMLTableCaptionElement
-import web.html.HTMLTableRowElement
-import web.html.HTMLTableSectionElement
+import web.html.*
+import kotlin.reflect.KProperty1
 
 private const val collectionTableAttribute = "data-collection-table"
 private const val collectionTableSectionAttribute = "data-collection-table-section"
 private const val columnIndexAttribute = "data-column-index"
 private const val columnHeaderAttribute = "data-column-header"
 
-open class Table() : Container<HTMLTableElement>(Tag.Table)
+open class Table(id: String = "") : Container<HTMLTableElement>(Tag.Table, id)
 
 class TableColumn<T> internal constructor(
     val header: String,
@@ -66,8 +61,9 @@ fun <T> Table.populate(items: Collection<T>, columns: List<TableColumn<T>>): Tab
 class CollectionTable<T, ID : Any>(
     private val idOf: (T) -> ID,
     columns: List<TableColumn<T>>,
-    private val idToString: (ID) -> String = { it.toString() }
-) : Table() {
+    private val idToString: (ID) -> String = { it.toString() },
+    id: String = ""
+) : Table(id) {
     private val columns = columns.toList()
     private val headerSection = header {}
     private val bodySection = body {}
@@ -165,7 +161,7 @@ class CollectionTable<T, ID : Any>(
     }
 
     private fun createRow(id: ID, item: T): TableRow {
-        val row = bodySection.row {}
+        val row = bodySection.row(idToString(id)) {}
         row.element.setAttribute("data-row-id", idToString(id))
         renderItem(row, item)
         return row
@@ -184,70 +180,42 @@ fun <T, ID : Any> Container<*>.collectionTable(
     init: CollectionTable<T, ID>.() -> Unit = {}
 ): CollectionTable<T, ID> = CollectionTable(idOf, columns, idToString).let { child ->
     add(child, init)
-    child
 }
 
-fun <T : HTMLElement> Container<T>.table(init: Table.() -> Unit): Table = Table().let { child ->
-    add(child, init)
-    child
-}
+fun <T : HTMLElement> Container<T>.table(id: String = "", init: Table.() -> Unit): Table =
+    add(id, Table::class, { Table() }, init)
 
-class TableCaption() : Container<HTMLTableCaptionElement>(Tag.Caption)
+class TableCaption(id: String = "") : Container<HTMLTableCaptionElement>(Tag.Caption, id)
 
-class TableHeader() : Container<HTMLTableSectionElement>(Tag.Thead)
+class TableHeader(id: String = "") : Container<HTMLTableSectionElement>(Tag.Thead, id)
 
-class TableBody() : Container<HTMLTableSectionElement>(Tag.Tbody)
+class TableBody(id: String = "") : Container<HTMLTableSectionElement>(Tag.Tbody, id)
 
-class TableFooter() : Container<HTMLTableSectionElement>(Tag.Tfoot)
+class TableFooter(id: String = "") : Container<HTMLTableSectionElement>(Tag.Tfoot, id)
 
-class TableRow() : Container<HTMLTableRowElement>(Tag.Tr)
+open class TableRow(id: String = "") : Container<HTMLTableRowElement>(Tag.Tr, id)
 
-class TableHeaderCell() : Container<HTMLTableCellElement>(Tag.Th)
+class TableHeaderCell(id: String = "") : Container<HTMLTableCellElement>(Tag.Th, id)
 
-class TableCell() : Container<HTMLTableCellElement>(Tag.Td)
+class TableCell(id: String = "") : Container<HTMLTableCellElement>(Tag.Td, id)
 
-fun Table.caption(init: TableCaption.() -> Unit): TableCaption = TableCaption().let { child ->
-    add(child, init)
-    child
-}
+fun Table.caption(init: TableCaption.() -> Unit): TableCaption = add(TableCaption(), init)
 
-fun Table.header(init: TableHeader.() -> Unit): TableHeader = TableHeader().let { child ->
-    add(child, init)
-    child
-}
+fun Table.header(init: TableHeader.() -> Unit): TableHeader = add(TableHeader(), init)
 
-fun Table.body(init: TableBody.() -> Unit): TableBody = TableBody().let { child ->
-    add(child, init)
-    child
-}
+fun Table.body(init: TableBody.() -> Unit): TableBody = add(TableBody(), init)
 
-fun Table.footer(init: TableFooter.() -> Unit): TableFooter = TableFooter().let { child ->
-    add(child, init)
-    child
-}
+fun Table.footer(init: TableFooter.() -> Unit): TableFooter = add(TableFooter(), init)
 
-fun TableHeader.row(init: TableRow.() -> Unit): TableRow = TableRow().let { child ->
-    add(child, init)
-    child
-}
+fun TableHeader.row(init: TableRow.() -> Unit): TableRow = add(TableRow(), init)
 
-fun TableBody.row(init: TableRow.() -> Unit): TableRow = TableRow().let { child ->
-    add(child, init)
-    child
-}
+fun TableBody.row(id: String = "", init: TableRow.() -> Unit): TableRow =
+    add(id = id, TableRow::class, { TableRow() }, init)
 
-fun TableFooter.row(init: TableRow.() -> Unit): TableRow = TableRow().let { child ->
-    add(child, init)
-    child
-}
+fun TableFooter.row(init: TableRow.() -> Unit): TableRow = add(TableRow(), init)
 
-fun TableRow.headerCell(init: TableHeaderCell.() -> Unit): TableHeaderCell = TableHeaderCell().let { child ->
-    add(child, init)
-    child
-}
+fun TableRow.headerCell(init: TableHeaderCell.() -> Unit): TableHeaderCell = add(TableHeaderCell(), init)
 
-fun TableRow.cell(init: TableCell.() -> Unit): TableCell = TableCell().let { child ->
-    add(child, init)
-    child
-}
+fun TableRow.cell(id: String = element.cells.length.toString(), init: TableCell.() -> Unit): TableCell =
+    add(id, TableCell::class, ::TableCell, init)
 

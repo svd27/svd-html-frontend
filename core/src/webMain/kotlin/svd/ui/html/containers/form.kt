@@ -7,8 +7,6 @@ import web.events.Event
 import web.events.EventType
 import web.html.HTMLElement
 import web.html.HTMLFormElement
-import kotlin.js.toJsString
-import kotlin.js.unsafeCast
 
 private val submitEventType: EventType<Event> = "submit".toJsString().unsafeCast<EventType<Event>>()
 private val inputEventType: EventType<Event> = "input".toJsString().unsafeCast<EventType<Event>>()
@@ -87,7 +85,7 @@ private class FormField<T : HTMLElement, C>(
 
 private var nextFormErrorId = 0
 
-class Form : Container<HTMLFormElement>(svd.ui.html.Tag.Form) {
+class Form(id: String = "") : Container<HTMLFormElement>(svd.ui.html.Tag.Form, id) {
     private val fields = linkedMapOf<String, RegisteredField>()
     private var submitHandlerInstalled = false
     private var isSubmitting = false
@@ -212,7 +210,4 @@ class Form : Container<HTMLFormElement>(svd.ui.html.Tag.Form) {
     }
 }
 
-fun <T : HTMLElement> Container<T>.form(init: Form.() -> Unit): Form = Form().let { child ->
-    add(child, init)
-    child
-}
+fun <T : HTMLElement> Container<T>.form(init: Form.() -> Unit): Form = add(Form(), init)

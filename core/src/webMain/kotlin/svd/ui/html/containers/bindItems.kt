@@ -2,14 +2,13 @@ package svd.ui.html.containers
 
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.collect
 import web.dom.Node
 import web.dom.document
 
 fun <T, K, C : Container<*>> Container<*>.bindItems(
     items: Flow<Collection<T>>,
     key: (T) -> K,
-    wrap: () -> C,
+    wrap: (T) -> C,
     renderItem: C.(T) -> Unit
 ) {
     val anchor: Node = document.createComment("bindItems")
@@ -43,7 +42,7 @@ fun <T, K, C : Container<*>> Container<*>.bindItems(
 
             keyedItems.forEach { (itemKey, item) ->
                 val existingContainer = renderedItems[itemKey]
-                val container = existingContainer ?: wrap().also { newContainer ->
+                val container = existingContainer ?: wrap(item).also { newContainer ->
                     renderedItems[itemKey] = newContainer
                     addBefore(newContainer, anchor) {
                         newContainer.render { renderItem(newContainer, item) }

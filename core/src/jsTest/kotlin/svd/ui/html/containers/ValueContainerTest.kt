@@ -17,10 +17,11 @@ import web.events.Event
 import web.events.EventType
 
 class ValueContainerTest {
+    private val changeEventType = "change".toJsString().unsafeCast<EventType<Event>>()
     private val inputEventType = "input".toJsString().unsafeCast<EventType<Event>>()
 
     @Test
-    fun valueChangesAreCapturedWhenInputEventsFire() = runTest {
+    fun valueChangesCaptureCommittedValuesWhenChangeEventsFire() = runTest {
         val input = TextInput()
         val values = mutableListOf<String>()
         val collector = launch(start = CoroutineStart.UNDISPATCHED) {
@@ -32,10 +33,15 @@ class ValueContainerTest {
         runCurrent()
         assertTrue(values.isEmpty())
 
+        input.value = "live input"
+        input.element.dispatchEvent(Event(inputEventType))
+        runCurrent()
+        assertTrue(values.isEmpty())
+
         input.value = "first"
-        input.element.dispatchEvent(Event(inputEventType))
+        input.element.dispatchEvent(Event(changeEventType))
         input.value = "second"
-        input.element.dispatchEvent(Event(inputEventType))
+        input.element.dispatchEvent(Event(changeEventType))
         runCurrent()
 
         assertEquals(listOf("first", "second"), values)
@@ -57,7 +63,7 @@ class ValueContainerTest {
         collector.cancel()
         runCurrent()
         input.value = "after cancellation"
-        input.element.dispatchEvent(Event(inputEventType))
+        input.element.dispatchEvent(Event(changeEventType))
         runCurrent()
 
         assertTrue(values.isEmpty())
@@ -78,7 +84,7 @@ class ValueContainerTest {
         input.dispose()
         runCurrent()
         input.value = "after disposal"
-        input.element.dispatchEvent(Event(inputEventType))
+        input.element.dispatchEvent(Event(changeEventType))
         runCurrent()
 
         assertTrue(collectionCompleted.isCompleted)

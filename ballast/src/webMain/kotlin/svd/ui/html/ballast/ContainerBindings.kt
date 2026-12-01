@@ -33,40 +33,43 @@ fun <Inputs : Any, Events : Any, State : Any, Value> BallastViewModel<Inputs, Ev
     lens: (State) -> Value
 ): Flow<Value> = states(emitInitialState).map(lens)
 
-fun <C : ValueContainer<*>, Inputs : Any, Events : Any, State : Any> C.bindTo(
+fun <C, Inputs : Any, Events : Any, State : Any> C.bindTo(
     viewModel: BallastViewModel<Inputs, Events, State>,
     value: (State) -> String,
     onChange: (String) -> Inputs
-) = bindTo(viewModel, true, value, onChange)
+) where C : Container<*>, C : ValueContainer<*> = bindTo(viewModel, true, value, onChange)
 
-fun <C : ValueContainer<*>, Inputs : Any, Events : Any, State : Any> C.bindTo(
+fun <C, Inputs : Any, Events : Any, State : Any> C.bindTo(
     viewModel: BallastViewModel<Inputs, Events, State>,
     emitInitialState: Boolean,
     value: (State) -> String,
     onChange: (String) -> Inputs
-) {
-    bindValues(viewModel.states(emitInitialState)) { state ->
+) where C : Container<*>, C : ValueContainer<*> {
+    val control = this
+    control.bindValues(viewModel.states(emitInitialState)) { state ->
         val newValue = value(state)
-        if (this.value != newValue) this.value = newValue
+        if (control.value != newValue) control.value = newValue
     }
-    bindValues(valueChangesFlow().onEach { viewModel.send(onChange(it)) }) {}
+    control.bindValues(control.valueChangesFlow().onEach { viewModel.send(onChange(it)) }) {}
 }
 
-fun <C : ValueContainer<*>, Inputs : Any, Events : Any, State : Any> C.bindTo(
+fun <C, Inputs : Any, Events : Any, State : Any> C.bindTo(
     field: StateField<Inputs, Events, State>,
     emitInitialState: Boolean = true
-) = bindTo(field.viewModel, emitInitialState, field.value, field.onChange)
+) where C : Container<*>, C : ValueContainer<*> =
+    bindTo(field.viewModel, emitInitialState, field.value, field.onChange)
 
-fun <C : ValueContainer<*>, Inputs : Any, Events : Any, State : Any> C.bindTo(
+fun <C, Inputs : Any, Events : Any, State : Any> C.bindTo(
     viewModel: BallastViewModel<Inputs, Events, State>,
     events: Flow<Events>,
     input: (String) -> Inputs,
     valueFromEvent: (Events) -> String?
-) {
-    bindValues(events.mapNotNull(valueFromEvent)) { newValue ->
-        if (value != newValue) value = newValue
+) where C : Container<*>, C : ValueContainer<*> {
+    val control = this
+    control.bindValues(events.mapNotNull(valueFromEvent)) { newValue ->
+        if (control.value != newValue) control.value = newValue
     }
-    bindValues(valueChangesFlow().onEach { viewModel.send(input(it)) }) {}
+    control.bindValues(control.valueChangesFlow().onEach { viewModel.send(input(it)) }) {}
 }
 
 private fun <Inputs : Any, Events : Any, State : Any> BallastViewModel<Inputs, Events, State>.states(

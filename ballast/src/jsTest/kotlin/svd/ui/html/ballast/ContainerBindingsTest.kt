@@ -18,16 +18,22 @@ import kotlinx.coroutines.withContext
 import svd.ui.html.Application
 import svd.ui.html.containers.Container
 import svd.ui.html.containers.Div
+import svd.ui.html.containers.Select
+import svd.ui.html.containers.TextArea
 import svd.ui.html.containers.bindItems
 import svd.ui.html.containers.div
 import svd.ui.html.containers.TextInput
+import svd.ui.html.containers.select
 import svd.ui.html.containers.textInput
+import svd.ui.html.containers.textArea
 import web.dom.ElementId
 import web.dom.document
 import web.events.Event
 import web.events.EventType
+import web.html.HTMLOptionElement
 
 class ContainerBindingsTest : FunSpec({
+    val changeEventType = "change".toJsString().unsafeCast<EventType<Event>>()
     val inputEventType = "input".toJsString().unsafeCast<EventType<Event>>()
 
     test("renders initial and subsequent state") {
@@ -178,9 +184,9 @@ class ContainerBindingsTest : FunSpec({
         viewModel.handledInputs shouldBe emptyList()
 
         input.value = "first"
-        input.element.dispatchEvent(Event(inputEventType))
+        input.element.dispatchEvent(Event(changeEventType))
         input.value = "second"
-        input.element.dispatchEvent(Event(inputEventType))
+        input.element.dispatchEvent(Event(changeEventType))
         awaitBrowserEventLoop()
         viewModel.handledInputs.toList() shouldContainExactly listOf(
             TestInput.SetValue("first"),
@@ -192,6 +198,65 @@ class ContainerBindingsTest : FunSpec({
         input.value shouldBe "second"
         viewModel.handledInputs.size shouldBe 2
         removeManagedChild(root, input, host)
+    }
+
+    test("sends committed changes only and captures rapid values from every value control") {
+        val viewModel = TestViewModel()
+        lateinit var root: Container<*>
+        lateinit var input: TextInput
+        lateinit var select: Select
+        lateinit var textArea: TextArea
+        val host = mountApplication {
+            root = this
+            input = textInput {}
+            select = this.select {}
+            listOf("one", "two").forEach { value ->
+                val option = document.createElement("option").unsafeCast<HTMLOptionElement>()
+                option.value = value
+                option.textContent = value
+                select.element.appendChild(option)
+            }
+            textArea = this.textArea {}
+        }
+        awaitBrowserEventLoop()
+
+        input.bindTo(viewModel, emitInitialState = false, value = { it.value }, onChange = { TestInput.SetValue(it) })
+        select.bindTo(viewModel, emitInitialState = false, value = { it.value }, onChange = { TestInput.SetValue(it) })
+        textArea.bindTo(viewModel, emitInitialState = false, value = { it.value }, onChange = { TestInput.SetValue(it) })
+        awaitBrowserEventLoop()
+
+        input.value = "live input"
+        input.element.dispatchEvent(Event(inputEventType))
+        awaitBrowserEventLoop()
+        viewModel.handledInputs shouldBe emptyList()
+
+        input.value = "first"
+        input.element.dispatchEvent(Event(changeEventType))
+        input.value = "second"
+        input.element.dispatchEvent(Event(changeEventType))
+        select.value = "one"
+        select.element.dispatchEvent(Event(changeEventType))
+        select.value = "two"
+        select.element.dispatchEvent(Event(changeEventType))
+        textArea.value = "three"
+        textArea.element.dispatchEvent(Event(changeEventType))
+        textArea.value = "four"
+        textArea.element.dispatchEvent(Event(changeEventType))
+        awaitBrowserEventLoop()
+
+        viewModel.handledInputs.toList() shouldContainExactly listOf(
+            TestInput.SetValue("first"),
+            TestInput.SetValue("second"),
+            TestInput.SetValue("one"),
+            TestInput.SetValue("two"),
+            TestInput.SetValue("three"),
+            TestInput.SetValue("four")
+        )
+        root.element.removeChild(input.element)
+        root.element.removeChild(select.element)
+        root.element.removeChild(textArea.element)
+        awaitBrowserEventLoop()
+        document.body.removeChild(host.element)
     }
 
     test("stops sending and applying events after managed child removal") {
@@ -218,7 +283,7 @@ class ContainerBindingsTest : FunSpec({
 
         events.emit(TestEvent.ValueChanged("after removal"))
         input.value = "ignored input"
-        input.element.dispatchEvent(Event(inputEventType))
+        input.element.dispatchEvent(Event(changeEventType))
         awaitBrowserEventLoop()
 
         input.value shouldBe "ignored input"
@@ -284,7 +349,7 @@ class ContainerBindingsTest : FunSpec({
         second.value shouldBe "other initial"
 
         first.value = "updated"
-        first.element.dispatchEvent(Event(inputEventType))
+        first.element.dispatchEvent(Event(changeEventType))
         awaitBrowserEventLoop()
 
         first.value shouldBe "updated"
@@ -293,7 +358,7 @@ class ContainerBindingsTest : FunSpec({
         viewModel.handledInputs.toList() shouldContainExactly listOf(TestInput.SetValue("updated"))
 
         second.value = "other updated"
-        second.element.dispatchEvent(Event(inputEventType))
+        second.element.dispatchEvent(Event(changeEventType))
         awaitBrowserEventLoop()
 
         first.value shouldBe "updated"
@@ -307,7 +372,7 @@ class ContainerBindingsTest : FunSpec({
         root.element.removeChild(first.element)
         awaitBrowserEventLoop()
         first.value = "ignored after removal"
-        first.element.dispatchEvent(Event(inputEventType))
+        first.element.dispatchEvent(Event(changeEventType))
         awaitBrowserEventLoop()
         viewModel.handledInputs.size shouldBe 2
         removeManagedChild(root, mirror, host)

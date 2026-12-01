@@ -21,6 +21,7 @@ class Application(id: String, init: suspend Container<*>.() -> Unit) {
             val root = document.getElementById(ElementId(id))
             root?.let {
                 Div().apply {
+                    element.addChildId("root")
                     root.appendChild(this.element)
                     provideCoroutineScope(coroutineScope)
 
