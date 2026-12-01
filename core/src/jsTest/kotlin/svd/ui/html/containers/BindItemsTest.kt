@@ -32,20 +32,10 @@ class BindItemsTest {
         val secondWrappers = mutableListOf<Div>()
         val wrappersById = mutableMapOf<Int, Div>()
         val renderedNames = mutableMapOf<Int, HTMLElement>()
-        val initializedItems = mutableSetOf<Int>()
         val firstItemDisposed = CompletableDeferred<Unit>()
 
         root.bindItems(firstItems, key = { it.id }, wrap = { Div().also(firstWrappers::add) }) { item ->
             wrappersById[item.id] = this
-            if (item.id == 1 && initializedItems.add(item.id)) {
-                bindValues(flow<Unit> {
-                    try {
-                        awaitCancellation()
-                    } finally {
-                        firstItemDisposed.complete(Unit)
-                    }
-                }) {}
-            }
             val name = div(id = "name") { +item.name }
             renderedNames[item.id] = name.element
         }
@@ -54,6 +44,15 @@ class BindItemsTest {
             div(id = "name") { +item.name }
         }
         val after = staticDiv(root, "after")
+        runCurrent()
+
+        wrappersById.getValue(1).bindValues(flow<Unit> {
+            try {
+                awaitCancellation()
+            } finally {
+                firstItemDisposed.complete(Unit)
+            }
+        }) {}
         runCurrent()
 
         assertEquals("one", renderedNames[1]?.textContent)

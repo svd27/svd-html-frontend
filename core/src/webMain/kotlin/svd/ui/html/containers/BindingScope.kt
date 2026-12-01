@@ -19,6 +19,26 @@ fun Container<*>.registerBinding(
     nearestBindingScopeOrCreate().register(this, role, create, refresh)
 }
 
+fun Container<*>.registerPinnedBinding(
+    role: Any,
+    description: String,
+    create: (CoroutineScope) -> BindingHandle
+) {
+    if (isDisposed) return
+    val bindingScope = nearestBindingScopeOrCreate()
+    check(bindingScope.activePass == null) {
+        "$description installs once and must not be called from a bind or item render block. " +
+            "Install it in setup code, or use a reconciled binding such as bindTo or bindItems."
+    }
+    bindingScope.registerPinned(this, role, description, create)
+}
+
+internal class JobBindingHandle(private val job: Job) : BindingHandle {
+    override fun dispose() {
+        job.cancel()
+    }
+}
+
 internal class BindingScope(private val owner: Container<*>) {
     private val entries = mutableListOf<Entry>()
     private var childScope: CoroutineScope? = null
@@ -58,6 +78,20 @@ internal class BindingScope(private val owner: Container<*>) {
         } else {
             upsert(request)
         }
+    }
+
+    fun registerPinned(
+        control: Container<*>,
+        role: Any,
+        description: String,
+        create: (CoroutineScope) -> BindingHandle
+    ) {
+        if (disposed || control.isDisposed) return
+        check(entries.none { it.matches(control, role) }) {
+            "$description is already installed on this control with this flow. " +
+                "Reactive bindings install once per control; do not re-install them from a re-run render block."
+        }
+        entries.add(Entry(control, role, create(scope()), renderOwned = false))
     }
 
     fun removeControl(control: Container<*>) {

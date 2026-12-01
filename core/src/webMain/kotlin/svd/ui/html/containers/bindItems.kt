@@ -1,7 +1,9 @@
 package svd.ui.html.containers
 
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 import web.dom.Node
 import web.dom.document
 
@@ -10,52 +12,73 @@ fun <T, K, C : Container<*>> Container<*>.bindItems(
     key: (T) -> K,
     wrap: (T) -> C,
     renderItem: C.(T) -> Unit
-) {
-    val anchor: Node = document.createComment("bindItems")
-    element.appendChild(anchor)
+) = registerBinding(
+    role = items,
+    create = { scope -> ItemsRegion(this, scope, items, key, wrap, renderItem).also { it.start() } },
+    refresh = {
+        error(
+            "bindItems is already installed on this container with this flow. " +
+                "Collection bindings install once per container; do not re-install them from a re-run render block."
+        )
+    }
+)
 
-    val renderedItems = linkedMapOf<K, C>()
-    var collectionJob: Job? = null
-    var disposed = false
+private class ItemsRegion<T, K, C : Container<*>>(
+    private val container: Container<*>,
+    private val scope: CoroutineScope,
+    private val items: Flow<Collection<T>>,
+    private val key: (T) -> K,
+    private val wrap: (T) -> C,
+    private val renderItem: C.(T) -> Unit
+) : BindingHandle {
+    private val anchor: Node = document.createComment("bindItems")
+    private val renderedItems = linkedMapOf<K, C>()
+    private var collectionJob: Job? = null
+    private var disposed = false
 
-    fun disposeRegion() {
+    fun start() {
+        container.element.appendChild(anchor)
+        if (container.addContentDisposer(::dispose) == null) return
+        collectionJob = scope.launch {
+            items.collect(::renderItems)
+        }
+    }
+
+    override fun dispose() {
         if (disposed) return
         disposed = true
         collectionJob?.cancel()
-        renderedItems.values.toList().forEach(::removeManagedChild)
+        collectionJob = null
+        renderedItems.values.toList().forEach(container::removeManagedChild)
         renderedItems.clear()
-        if (anchor.parentNode == element) element.removeChild(anchor)
+        if (anchor.parentNode == container.element) container.element.removeChild(anchor)
     }
 
-    if (addContentDisposer(::disposeRegion) == null) return
+    private fun renderItems(collection: Collection<T>) {
+        val keyedItems = collection.map { item -> key(item) to item }
+        val keys = keyedItems.map { it.first }
+        require(keys.toSet().size == keys.size) { "Collection item keys must be unique" }
 
-    collectionJob = launchBinding {
-        items.collect { collection ->
-            val keyedItems = collection.map { item -> key(item) to item }
-            val keys = keyedItems.map { it.first }
-            require(keys.toSet().size == keys.size) { "Collection item keys must be unique" }
+        val retainedKeys = keys.toSet()
+        renderedItems.keys.toList().filterNot(retainedKeys::contains).forEach { removedKey ->
+            renderedItems.remove(removedKey)?.let(container::removeManagedChild)
+        }
 
-            val retainedKeys = keys.toSet()
-            renderedItems.keys.toList().filterNot(retainedKeys::contains).forEach { removedKey ->
-                renderedItems.remove(removedKey)?.let(::removeManagedChild)
-            }
-
-            keyedItems.forEach { (itemKey, item) ->
-                val existingContainer = renderedItems[itemKey]
-                val container = existingContainer ?: wrap(item).also { newContainer ->
-                    renderedItems[itemKey] = newContainer
-                    addBefore(newContainer, anchor) {
-                        newContainer.renderBindingPass { renderItem(newContainer, item) }
-                    }
-                }
-                if (existingContainer != null) {
-                    container.renderBindingPass { renderItem(container, item) }
+        keyedItems.forEach { (itemKey, item) ->
+            val existingContainer = renderedItems[itemKey]
+            val itemContainer = existingContainer ?: wrap(item).also { newContainer ->
+                renderedItems[itemKey] = newContainer
+                container.addBefore(newContainer, anchor) {
+                    newContainer.renderBindingPass { renderItem(newContainer, item) }
                 }
             }
-
-            keyedItems.forEach { (itemKey, _) ->
-                renderedItems[itemKey]?.let { element.insertBefore(it.element, anchor) }
+            if (existingContainer != null) {
+                itemContainer.renderBindingPass { renderItem(itemContainer, item) }
             }
+        }
+
+        keyedItems.forEach { (itemKey, _) ->
+            renderedItems[itemKey]?.let { container.element.insertBefore(it.element, anchor) }
         }
     }
 }

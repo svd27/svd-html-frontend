@@ -235,7 +235,6 @@ class ContainerBindingsTest : FunSpec({
 
     test("select can omit the current state separately for each collector") {
         val viewModel = TestViewModel()
-        val selected = viewModel.select(emitInitialState = false) { it.value }
         val first = mutableListOf<String>()
         val second = mutableListOf<String>()
         lateinit var root: Container<*>
@@ -246,13 +245,13 @@ class ContainerBindingsTest : FunSpec({
         }
         awaitBrowserEventLoop()
 
-        container.bindValues(selected) { first += it }
+        container.bindValues(viewModel.select(emitInitialState = false) { it.value }) { first += it }
         awaitBrowserEventLoop()
         viewModel.send(TestInput.SetValue("first update"))
         awaitBrowserEventLoop()
         first shouldContainExactly listOf("first update")
 
-        container.bindValues(selected) { second += it }
+        container.bindValues(viewModel.select(emitInitialState = false) { it.value }) { second += it }
         awaitBrowserEventLoop()
         second shouldBe emptyList()
         viewModel.send(TestInput.SetValue("second update"))

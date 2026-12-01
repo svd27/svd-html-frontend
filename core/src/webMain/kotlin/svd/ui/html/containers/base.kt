@@ -194,13 +194,6 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
         }
     }
 
-    internal fun launchBinding(block: suspend () -> Unit): Job? {
-        if (disposed) return null
-        val job = element.nearestCoroutineScope().launch { block() }
-        trackJob(job)
-        return job
-    }
-
     fun render(block: () -> Unit) = renderManagedChildren(block)
 
     fun reorderChildren(orderedChildren: List<Container<*>>) = reorderManagedChildren(orderedChildren)
@@ -268,12 +261,10 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
         return null
     }
 
-    fun <E> bindValues(values: Flow<E>, applyValue: Container<T>.(E) -> Unit) {
-        if (disposed) return
-        val job = element.nearestCoroutineScope().launch {
-            values.collect { this@Container.applyValue(it) }
+    fun <E> bindValues(values: Flow<E>, role: Any = values, applyValue: Container<T>.(E) -> Unit) {
+        registerPinnedBinding(role, "bindValues") { scope ->
+            JobBindingHandle(scope.launch { values.collect { this@Container.applyValue(it) } })
         }
-        trackJob(job)
     }
 
     internal fun dispose() {

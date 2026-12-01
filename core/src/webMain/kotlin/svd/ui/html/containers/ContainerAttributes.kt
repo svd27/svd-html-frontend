@@ -2,10 +2,10 @@
 
 package svd.ui.html.containers
 
-import kotlinx.coroutines.flow.Flow
-import svd.ui.html.Color
+import js.reflect.Reflect
+import js.string.JsStrings.toKotlinString
 import web.cssom.ClassName
-import web.html.HTMLElement
+import web.dom.DOMStringMap
 
 var Container<*>.className: String
     get() = element.className.toString()
@@ -22,28 +22,15 @@ fun Container<*>.addClass(vararg className: String) =
 fun Container<*>.removeClass(vararg className: String) =
     className.forEach { element.classList.remove(it.toJsString().unsafeCast<ClassName>()) }
 
-fun <T : HTMLElement, U> Container<T>.bindAttribute(
-    name: String,
-    values: Flow<U>,
-    valueToString: Container<T>.(U) -> String? = { value -> value?.toString() }
-) {
-    bindValues(values) { value ->
-        valueToString(value)?.let { element.setAttribute(name, it) }
-            ?: element.removeAttribute(name)
-    }
+val Container<*>.data : DOMStringMap
+  get() = element.dataset
+
+fun Container<*>.setData(name: String, value: String) {
+    element.dataset[name.toJsString()] = value.toJsString()
 }
 
-fun <T : HTMLElement, U> Container<T>.bindStyle(
-    property: String,
-    values: Flow<U>,
-    valueToString: (U) -> String? = { value -> value?.toString() }
-) {
-    bindValues(values) { value ->
-        valueToString(value)?.let { element.style.setProperty(property, it) }
-            ?: element.style.removeProperty(property)
-    }
-}
+fun Container<*>.getData(name: String): String? = element.dataset[name.toJsString()]?.toKotlinString()
 
-fun Container<*>.bindBackgroundColor(values: Flow<Color?>) {
-    bindStyle("background-color", values) { color -> color?.cssValue }
-}
+fun Container<*>.removeData(name: String) = run { Reflect.deleteProperty(data, name)}
+
+fun Container<*>.hasData(name: String) : Boolean = run { getData(name) != null}

@@ -124,7 +124,9 @@ class TableTest {
                 textInput {
                     inputs[person.id] = this
                     bindValue(values.getValue(person.id))
-                    bindAttribute("data-bound-value", values.getValue(person.id))
+                    bindValues(values.getValue(person.id), role = "bound-value") {
+                        element.setAttribute("data-bound-value", it)
+                    }
                 }
             })
         )

@@ -13,7 +13,7 @@ The goal is a reactive Kotlin frontend library inspired by KVision and fritz2, w
 
 The Kotlin wrappers should remain thin and keep per-container data to a minimum, avoiding unnecessary runtime state and memory use in the browser. Reactive behavior should build on lifecycle-bound flows and focused container APIs rather than requiring every value to be wrapped in a heavyweight abstraction. For example, a static class can be assigned with `className = "flex"`; flow-driven class updates can currently use `bindValues(classNames) { className = it }`. A convenience such as `className(classNames)` may be offered later, but is not part of the API yet.
 
-Container convenience APIs such as `className`, `bindAttribute`, and `clickedFlow` are extensions in `svd.ui.html.containers`; import them explicitly or use a package wildcard import when calling them from another package.
+Container convenience APIs such as `className`, `addClass`, and `clickedFlow` are extensions in `svd.ui.html.containers`; import them explicitly or use a package wildcard import when calling them from another package.
 
 The core module is intended to remain independent of state-management libraries. Ballast support is optional and provided by `svd-html-ballast`, so applications can choose it without making the core HTML API depend on Ballast.
 
@@ -74,6 +74,8 @@ bind(viewModel, emitInitialState = false) { state -> +state.title }
 
 Within a `bind` render pass, `div(id = "...")` reuses a child by its key, updates it in place, removes keyed children omitted from the next pass, and orders them as called. These keys are local to the parent and are separate from the element's HTML `id` attribute. `viewModel.select { ... }` exposes a state lens as a `Flow` for core bindings such as `bindItems`.
 
+Flow-collecting installs are guarded against re-installation and against use in re-running blocks. `bindValues` (and everything built on it, such as `bindValue`, `bind`, and the event-based `bindTo`) binds a given flow instance to a given container once; binding the same flow to the same container again throws instead of silently adding a second collector. `bindItems` follows the same rule for its items flow. A `bind` render block and a `bindItems` item render block re-run on every emission, so install-once calls are rejected there with an error: call them in setup code only, and express per-render values through the render block itself or by combining the external flow into the bound state or collection. (For `bindItems` re-run with a fresh items flow per render pass, the previous region is disposed and replaced rather than duplicated.) Components composed from these primitives inherit the same protection. One-way styling conveniences (`bindAttribute`, `bindStyle`, `bindBackgroundColor`) have been removed for now and will return in a bind-safe, reconciled form.
+
 For values driven by one-shot ViewModel events, pass a `Flow` that the application's existing event handling forwards:
 
 ```kotlin
@@ -93,6 +95,31 @@ textInput {
 ```
 
 Every DOM input change is sent to the ViewModel in order. A non-null value returned by `valueFromEvent` updates the input without sending an input back; return `null` to ignore unrelated events. Ballast does not expose a general event flow from its ViewModel, and its one-shot event handling is owned by the configured `EventHandler`, so the application must forward the relevant events into `forwardedEvents`.
+
+### Core layouts
+
+The core module provides semantic page and article layouts without requiring Ballast or inline layout styles. `AppLayout` is a `div` page root with optional `header`, start/end `aside`, a single `main`, and `footer`. `BorderLayout` is an `article` with optional `header`, start/end `aside`, a `section` center, and `footer`:
+
+```kotlin
+Application("app", ::AppLayout) {
+    header { +"Application" }
+    startAside {
+        element.setAttribute("aria-label", "Primary navigation")
+        +"Navigation"
+    }
+    main {
+        borderLayout {
+            header { +"Article heading" }
+            center { +"Article content" }
+        }
+    }
+    footer { +"Application footer" }
+}
+```
+
+Both layouts use stable `svd-app-layout*` or `svd-border-layout*` CSS classes and fixed local managed keys for their regions. Omitted regions are removed on the next successful managed render, and retained regions are reused. The `Application(id, rootFactory) { ... }` overload keeps the root type in the initializer; the existing `Application(id) { ... }` overload still creates a `Div` root.
+
+The optional `svd-layout.css` stylesheet supplies a CSS Grid arrangement and stacks the regions below `48rem`. Serve and link the stylesheet from the host page; it is not injected into the document, so application stylesheets can override it. The default visual mobile order is header, start aside, main/center, end aside, footer; call region builders in that same order to keep reading and keyboard order aligned. `AppLayout` should contain the page's only visible `main`; give each `aside` an accessible name when it represents a complementary landmark, for example with `aria-label`.
 
 ### Core forms
 
@@ -137,7 +164,7 @@ div {
 }
 ```
 
-The `select` extension is provided by `svd-html-ballast`; `bindItems` itself lives in `svd-html-core` and accepts any `Flow<Collection<T>>`. Keys must be unique within each emission. The binding is canceled with its parent container, and its anchored region keeps unrelated siblings and other collection bindings in place. The item render block runs for every retained item on each emission, so install listeners or other one-time setup outside it.
+The `select` extension is provided by `svd-html-ballast`; `bindItems` itself lives in `svd-html-core` and accepts any `Flow<Collection<T>>`. Keys must be unique within each emission. The binding is canceled with its parent container, and its anchored region keeps unrelated siblings and other collection bindings in place. The item render block runs for every retained item on each emission, so install listeners or other one-time setup outside it. Installing `bindItems` twice with the same flow on one container throws; do not call it from a re-running `bind` block (see the install-once rule above).
 
 Compile the browser targets from this directory with:
 
