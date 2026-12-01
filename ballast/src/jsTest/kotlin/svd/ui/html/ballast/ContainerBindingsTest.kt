@@ -6,8 +6,7 @@ import com.copperleaf.ballast.BallastViewModel
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
-import kotlin.js.toJsString
-import kotlin.js.unsafeCast
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -16,16 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import svd.ui.html.Application
-import svd.ui.html.containers.Container
-import svd.ui.html.containers.Div
-import svd.ui.html.containers.Select
-import svd.ui.html.containers.TextArea
-import svd.ui.html.containers.bindItems
-import svd.ui.html.containers.div
-import svd.ui.html.containers.TextInput
-import svd.ui.html.containers.select
-import svd.ui.html.containers.textInput
-import svd.ui.html.containers.textArea
+import svd.ui.html.containers.*
 import web.dom.ElementId
 import web.dom.document
 import web.events.Event
@@ -123,6 +113,124 @@ class ContainerBindingsTest : FunSpec({
         deferredInput.value shouldBe "updated"
         root.element.removeChild(initialInput.element)
         removeManagedChild(root, deferredInput, host)
+    }
+
+    test("refreshes selectors and callbacks without overwriting an active edit") {
+        val viewModel = TestViewModel()
+        lateinit var root: Container<*>
+        lateinit var input: TextInput
+        var selectOtherValue = false
+        val host = mountApplication { root = this }
+        awaitBrowserEventLoop()
+
+        fun renderBinding() {
+            root.renderBindingPass {
+                input = root.textInput(id = "field") {}
+                input.bindTo(
+                    viewModel = viewModel,
+                    value = { state -> if (selectOtherValue) state.otherValue else state.value },
+                    onChange = { value ->
+                        if (selectOtherValue) TestInput.SetOtherValue(value) else TestInput.SetValue(value)
+                    }
+                )
+            }
+        }
+
+        renderBinding()
+        awaitBrowserEventLoop()
+        input.value shouldBe "initial"
+
+        selectOtherValue = true
+        renderBinding()
+        awaitBrowserEventLoop()
+        input.value shouldBe "other initial"
+
+        input.value = "draft"
+        input.element.dispatchEvent(Event(inputEventType))
+        awaitBrowserEventLoop()
+        viewModel.send(TestInput.SetValue("unrelated state update"))
+        awaitBrowserEventLoop()
+        input.value shouldBe "draft"
+
+        input.element.dispatchEvent(Event(changeEventType))
+        awaitBrowserEventLoop()
+        input.value shouldBe "draft"
+        viewModel.handledInputs.toList() shouldContainExactly listOf(
+            TestInput.SetValue("unrelated state update"),
+            TestInput.SetOtherValue("draft")
+        )
+        removeManagedChild(root, input, host)
+    }
+
+    test("an edit made while a committed input is processing is preserved") {
+        val viewModel = TestViewModel()
+        val pending = CompletableDeferred<Unit>()
+        viewModel.inputGate = pending
+        lateinit var root: Container<*>
+        lateinit var input: TextInput
+        val host = mountApplication {
+            root = this
+            input = textInput {}
+        }
+        awaitBrowserEventLoop()
+        input.bindTo(viewModel, { it.value }, { TestInput.SetValue(it) })
+        awaitBrowserEventLoop()
+
+        input.value = "first edit"
+        input.element.dispatchEvent(Event(inputEventType))
+        input.element.dispatchEvent(Event(changeEventType))
+        awaitBrowserEventLoop()
+        input.value = "new draft"
+        input.element.dispatchEvent(Event(inputEventType))
+        pending.complete(Unit)
+        awaitBrowserEventLoop()
+
+        viewModel.handledInputs shouldContainExactly listOf(TestInput.SetValue("first edit"))
+        input.value shouldBe "new draft"
+        removeManagedChild(root, input, host)
+        viewModel.close()
+    }
+
+    test("a changed viewmodel replaces the state subscription and input target") {
+        val firstViewModel = TestViewModel()
+        val secondViewModel = TestViewModel()
+        secondViewModel.send(TestInput.SetValue("second source"))
+        lateinit var root: Container<*>
+        lateinit var input: TextInput
+        var source = firstViewModel
+        val host = mountApplication { root = this }
+        awaitBrowserEventLoop()
+
+        fun renderBinding() {
+            root.renderBindingPass {
+                input = root.textInput(id = "field") {}
+                input.bindTo(source, { it.value }, { TestInput.SetValue(it) })
+            }
+        }
+
+        renderBinding()
+        awaitBrowserEventLoop()
+        input.value shouldBe "initial"
+
+        source = secondViewModel
+        renderBinding()
+        awaitBrowserEventLoop()
+        input.value shouldBe "second source"
+
+        firstViewModel.send(TestInput.SetValue("stale source"))
+        awaitBrowserEventLoop()
+        firstViewModel.handledInputs shouldContainExactly listOf(TestInput.SetValue("stale source"))
+        input.value shouldBe "second source"
+
+        input.value = "submitted to second"
+        input.element.dispatchEvent(Event(changeEventType))
+        awaitBrowserEventLoop()
+        firstViewModel.handledInputs shouldContainExactly listOf(TestInput.SetValue("stale source"))
+        secondViewModel.handledInputs shouldContainExactly listOf(
+            TestInput.SetValue("second source"),
+            TestInput.SetValue("submitted to second")
+        )
+        removeManagedChild(root, input, host)
     }
 
     test("select can omit the current state separately for each collector") {
@@ -423,6 +531,7 @@ private class TestViewModel : BallastViewModel<TestInput, TestEvent, TestState> 
     private val state = MutableStateFlow(TestState("initial"))
     private val unusedInputChannel = Channel<Unit>(Channel.UNLIMITED)
     val handledInputs = mutableListOf<TestInput>()
+    var inputGate: CompletableDeferred<Unit>? = null
 
     override fun observeStates(): StateFlow<TestState> = state
 
@@ -437,7 +546,10 @@ private class TestViewModel : BallastViewModel<TestInput, TestEvent, TestState> 
         }
     }
 
-    override suspend fun sendAndAwaitCompletion(element: TestInput) = send(element)
+    override suspend fun sendAndAwaitCompletion(element: TestInput) {
+        inputGate?.await()
+        send(element)
+    }
 
     override fun close() {
         unusedInputChannel.close()

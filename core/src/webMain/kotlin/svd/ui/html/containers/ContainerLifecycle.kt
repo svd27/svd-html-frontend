@@ -8,14 +8,26 @@ internal const val generatedChildIdPrefix = "\uE000"
 internal class ManagedChild(
     val container: Container<*>,
     initialize: () -> Unit,
-    val collectionManaged: Boolean
+    val collectionManaged: Boolean,
+    private val deferredInitialization: DeferredBindingInitialization?
 ) {
     private var initialize: (() -> Unit)? = initialize
 
     fun initialize() {
         val initialize = initialize ?: return
         this.initialize = null
-        initialize()
+        try {
+            initialize()
+            deferredInitialization?.finish(true)
+        } catch (error: Throwable) {
+            deferredInitialization?.finish(false)
+            throw error
+        }
+    }
+
+    fun cancelInitialization() {
+        initialize = null
+        deferredInitialization?.finish(true)
     }
 }
 
@@ -24,19 +36,21 @@ internal class ContainerLifecycle {
     private var jobs: MutableSet<Job>? = null
     private var eventDisposers: MutableSet<() -> Unit>? = null
     private var contentDisposers: MutableSet<() -> Unit>? = null
+    private var bindingScope: BindingScope? = null
 
     val isEmpty: Boolean
-        get() = childrenById == null && jobs == null && eventDisposers == null && contentDisposers == null
+        get() = childrenById == null && jobs == null && eventDisposers == null && contentDisposers == null && bindingScope == null
 
     fun addChild(
         id: String,
         container: Container<*>,
         initialize: () -> Unit,
-        collectionManaged: Boolean = false
+        collectionManaged: Boolean = false,
+        deferredInitialization: DeferredBindingInitialization? = null
     ) {
         val children = childrenById ?: linkedMapOf<String, ManagedChild>().also { childrenById = it }
         check(id !in children) { "A managed child with ID $id already exists" }
-        children[id] = ManagedChild(container, initialize, collectionManaged)
+        children[id] = ManagedChild(container, initialize, collectionManaged, deferredInitialization)
     }
 
     fun initializeChild(id: String, element: HTMLElement) {
@@ -50,6 +64,7 @@ internal class ContainerLifecycle {
         val child = children[id]?.takeIf { it.container.element == element } ?: return
         children.remove(id)
         if (children.isEmpty()) childrenById = null
+        child.cancelInitialization()
         child.container.dispose()
     }
 
@@ -63,7 +78,10 @@ internal class ContainerLifecycle {
             .filter { (id, managed) -> !managed.collectionManaged && !id.startsWith(generatedChildIdPrefix) && id !in keys }
             .map { (id, managed) -> id to managed }
         removed.forEach { (id, managed) ->
-            if (children[id] === managed) children.remove(id)
+            if (children[id] === managed) {
+                children.remove(id)
+                managed.cancelInitialization()
+            }
         }
         if (childrenById?.isEmpty() == true) childrenById = null
         return removed
@@ -72,6 +90,7 @@ internal class ContainerLifecycle {
     fun removeManagedChildren(): List<Pair<String, ManagedChild>> {
         val children = childrenById?.toList().orEmpty()
         childrenById = null
+        children.forEach { (_, managed) -> managed.cancelInitialization() }
         return children
     }
 
@@ -84,6 +103,11 @@ internal class ContainerLifecycle {
         val activeJobs = jobs ?: mutableSetOf<Job>().also { jobs = it }
         activeJobs.add(job)
     }
+
+    fun bindingScope(owner: Container<*>): BindingScope = bindingScope
+        ?: BindingScope(owner).also { bindingScope = it }
+
+    fun existingBindingScope(): BindingScope? = bindingScope
 
     fun removeJob(job: Job) {
         val activeJobs = jobs ?: return
@@ -121,6 +145,8 @@ internal class ContainerLifecycle {
 
     fun dispose() {
         clearContent()
+        bindingScope?.dispose()
+        bindingScope = null
         val disposers = eventDisposers?.toList().orEmpty()
         eventDisposers = null
         disposers.forEach { it() }
@@ -131,6 +157,9 @@ internal class ContainerLifecycle {
 
         val children = childrenById?.values?.toList().orEmpty()
         childrenById = null
-        children.forEach { it.container.dispose() }
+        children.forEach {
+            it.cancelInitialization()
+            it.container.dispose()
+        }
     }
 }

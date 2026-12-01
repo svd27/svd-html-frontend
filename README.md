@@ -35,7 +35,21 @@ div {
 }
 ```
 
-`bind` observes the ViewModel's state, including its current value once when collection starts, and updates the container until it is disposed. State-based `bindTo` and `select` also deliver the current state by default. Pass `emitInitialState = false` to any of them to skip that first value for each subscription and receive only subsequent state updates. Collection starts asynchronously for container bindings, so the current value is the one at subscription time. `bindTo` also sends each input value to the ViewModel with suspending `send`; ViewModel state is authoritative and updates the input when its selected value changes. The bindings are canceled with the container, but they do not cancel or own the ViewModel.
+`bind` observes the ViewModel's state, including its current value once when collection starts, and updates the
+container until it is disposed. State-based `bindTo` and `select` also deliver the current state by default. Pass
+`emitInitialState = false` to any of them to skip that first value for each subscription and receive only subsequent
+state updates. Collection starts asynchronously for container bindings, so the current value is the one at subscription
+time. State-based `bindTo` sends each committed value change to the ViewModel in order and waits for that input to
+complete; ViewModel state is authoritative and updates the input when its selected value changes. The bindings are
+canceled with the container, but they do not cancel or own the ViewModel.
+
+Within `bind` and `bindItems` render boundaries, a retained control's state-based `bindTo` is reconciled by control
+identity and binding role. Re-running a render refreshes the selector and input-mapping callbacks instead of installing
+duplicate collectors; registering the same role twice for one control in one pass fails clearly. Give controls stable
+managed keys so the same control instance is retained. Removing a control, item, or boundary disposes its bindings
+without canceling the shared parent scope or ViewModel. Text inputs and textareas keep uncommitted edits while state
+changes arrive; after a committed change finishes processing, the binding reapplies the latest state. Replacing the
+ViewModel cancels the old subscription, though an input already accepted by the old ViewModel may still be processed.
 
 For reusable field selectors and input mappings, implement `StateWrapper` and declare fields once:
 

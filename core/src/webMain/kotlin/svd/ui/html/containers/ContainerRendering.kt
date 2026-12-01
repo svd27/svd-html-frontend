@@ -8,15 +8,36 @@ internal fun Container<*>.renderManagedChildren(block: () -> Unit) {
     val previousKeys = activeRenderKeys
     val keys = mutableListOf<String>()
     activeRenderKeys = keys
+    var succeeded = false
     try {
         block()
+        succeeded = true
     } finally {
         activeRenderKeys = previousKeys
-        if (previousKeys != null) {
-            previousKeys.addAll(keys)
-        } else {
-            reconcileKeyedChildren(keys)
+        if (succeeded) {
+            if (previousKeys != null) {
+                previousKeys.addAll(keys)
+            } else {
+                val pass = activeBindingPassForDescendants()
+                if (pass == null) reconcileKeyedChildren(keys)
+                else pass.onCommit { reconcileKeyedChildren(keys) }
+            }
         }
+    }
+}
+
+fun Container<*>.renderBindingPass(block: () -> Unit) {
+    if (isDisposed) return
+    val scope = lifecycleOrCreate().bindingScope(this)
+    val pass = scope.beginPass()
+    var succeeded = false
+    try {
+        scope.withPass(pass) {
+            renderManagedChildren(block)
+        }
+        succeeded = true
+    } finally {
+        pass.renderFinished(succeeded)
     }
 }
 

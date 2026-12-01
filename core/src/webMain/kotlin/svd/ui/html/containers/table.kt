@@ -95,7 +95,7 @@ class CollectionTable<T, ID : Any>(
             nextItems[id] = item
         }
 
-        bodySection.element.textContent = ""
+        bodySection.setText("")
         itemsById.clear()
         rowsById.clear()
         nextItems.forEach { (id, item) ->
@@ -128,7 +128,7 @@ class CollectionTable<T, ID : Any>(
     fun remove(id: ID): Boolean {
         val row = rowsById.remove(id) ?: return false
         itemsById.remove(id)
-        bodySection.element.removeChild(row.element)
+        bodySection.removeManagedChild(row)
         return true
     }
 
@@ -168,7 +168,7 @@ class CollectionTable<T, ID : Any>(
     }
 
     private fun renderItem(row: TableRow, item: T) {
-        row.element.textContent = ""
+        row.setText("")
         columns.forEachIndexed { index, column -> column.render(row, item, index) }
     }
 }

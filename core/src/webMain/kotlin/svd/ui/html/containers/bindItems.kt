@@ -45,11 +45,11 @@ fun <T, K, C : Container<*>> Container<*>.bindItems(
                 val container = existingContainer ?: wrap(item).also { newContainer ->
                     renderedItems[itemKey] = newContainer
                     addBefore(newContainer, anchor) {
-                        newContainer.render { renderItem(newContainer, item) }
+                        newContainer.renderBindingPass { renderItem(newContainer, item) }
                     }
                 }
                 if (existingContainer != null) {
-                    container.render { renderItem(container, item) }
+                    container.renderBindingPass { renderItem(container, item) }
                 }
             }
 

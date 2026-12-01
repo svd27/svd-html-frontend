@@ -15,25 +15,12 @@ import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import svd.ui.html.Application
-import svd.ui.html.containers.Container
-import svd.ui.html.containers.Div
-import svd.ui.html.containers.Table
-import svd.ui.html.containers.TableRow
-import svd.ui.html.containers.bindItems
-import svd.ui.html.containers.body
-import svd.ui.html.containers.cell
-import svd.ui.html.containers.div
-import svd.ui.html.containers.header
-import svd.ui.html.containers.row
-import svd.ui.html.containers.table
-import svd.ui.html.containers.textInput
+import svd.ui.html.containers.*
 import web.dom.ElementId
 import web.dom.document
 import web.events.Event
 import web.events.EventType
 import web.html.HTMLInputElement
-import kotlin.js.toJsString
-import kotlin.js.unsafeCast
 
 class EditableTableBindingsTest : FunSpec({
     val changeEventType = "change".toJsString().unsafeCast<EventType<Event>>()
@@ -58,23 +45,19 @@ class EditableTableBindingsTest : FunSpec({
             table.body {}.bindItems(
                 items = viewModel.select { it.items },
                 key = { it.id },
-                wrap = { EditableTableRow(it.id.toString()) }
+                wrap = { TableRow(it.id.toString()) }
             ) { item ->
                 val itemId = item.id
-                val row = this
                 element.id = ElementId("editable-table-row-$itemId")
                 cell(id = "id") { +itemId.toString() }
                 cell(id = "name") {
                     val input = textInput(id = "input")
                     input.element.id = ElementId("editable-table-input-$itemId")
-                    if (!row.nameBindingInstalled) {
-                        input.bindTo(
-                            viewModel = viewModel,
-                            value = { state -> state.items.firstOrNull { it.id == itemId }?.name.orEmpty() },
-                            onChange = { name -> EditableTableInput.SetName(itemId, name) }
-                        )
-                        row.nameBindingInstalled = true
-                    }
+                    input.bindTo(
+                        viewModel = viewModel,
+                        value = { state -> state.items.firstOrNull { it.id == itemId }?.name.orEmpty() },
+                        onChange = { name -> EditableTableInput.SetName(itemId, name) }
+                    )
                 }
                 cell(id = "color") { +item.color }
             }
@@ -127,10 +110,6 @@ class EditableTableBindingsTest : FunSpec({
         viewModel.close()
     }
 })
-
-private class EditableTableRow(id: String) : TableRow(id) {
-    var nameBindingInstalled = false
-}
 
 private data class EditableTableItem(val id: Int, val name: String, val color: String)
 

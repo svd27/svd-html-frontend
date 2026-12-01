@@ -36,8 +36,11 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
     private var nextChildId = 0
     internal var lifecycle: ContainerLifecycle? = null
     private var disposed = false
+    internal var managedParent: Container<*>? = null
     internal var activeRenderKeys: MutableList<String>? = null
     internal var keyedRenderAnchor: Node? = null
+    internal val isDisposed: Boolean
+        get() = disposed
     protected val observer = MutationObserver { arr, _ ->
         val removedNodes = mutableSetOf<HTMLElement>()
         for (element1 in arr) {
@@ -129,7 +132,20 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
         } else {
             { child.render { child.init() } }
         }
-        state.addChild(childId, child, initialize)
+        val deferredPass = if (key == null) activeBindingPassForDescendants() else null
+        val deferredInitialization = deferredPass?.deferInitializer()
+        val managedInitialize = if (deferredPass == null) {
+            initialize
+        } else {
+            { deferredPass.runDeferredInitializer(initialize) }
+        }
+        try {
+            state.addChild(childId, child, managedInitialize, deferredInitialization = deferredInitialization)
+        } catch (error: Throwable) {
+            deferredInitialization?.finish(true)
+            throw error
+        }
+        child.managedParent = this
         val anchor = if (key != null && renderKeys != null) ensureKeyedRenderAnchor() else null
         if (anchor == null) element.append(child.element) else element.insertBefore(child.element, anchor)
         if (key != null) state.initializeChild(childId, child.element)
@@ -153,6 +169,7 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
         child.element.addChildId(id)
         val state = lifecycleOrCreate()
         state.addChild(id, child, init, collectionManaged = true)
+        child.managedParent = this
         element.insertBefore(child.element, anchor)
         state.initializeChild(id, child.element)
     }
@@ -233,6 +250,24 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
         element.provideComponentScope(parentScope)
     }
 
+    internal fun nearestBindingScopeOrCreate(): BindingScope {
+        var current: Container<*>? = this
+        while (current != null) {
+            current.lifecycle?.existingBindingScope()?.let { return it }
+            current = current.managedParent
+        }
+        return lifecycleOrCreate().bindingScope(this)
+    }
+
+    internal fun activeBindingPassForDescendants(): BindingPass? {
+        var current: Container<*>? = this
+        while (current != null) {
+            current.lifecycle?.existingBindingScope()?.let { return it.activePass }
+            current = current.managedParent
+        }
+        return null
+    }
+
     fun <E> bindValues(values: Flow<E>, applyValue: Container<T>.(E) -> Unit) {
         if (disposed) return
         val job = element.nearestCoroutineScope().launch {
@@ -244,6 +279,11 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
     internal fun dispose() {
         if (disposed) return
         disposed = true
+        var bindingOwner: Container<*>? = this
+        while (bindingOwner != null) {
+            bindingOwner.lifecycle?.existingBindingScope()?.removeControl(this)
+            bindingOwner = bindingOwner.managedParent
+        }
         val state = lifecycle
         lifecycle = null
         state?.dispose()
@@ -251,9 +291,10 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
         activeRenderKeys = null
         observer.disconnect()
         element.removeCoroutineScope()
+        managedParent = null
     }
 
-    private fun lifecycleOrCreate(): ContainerLifecycle = lifecycle
+    internal fun lifecycleOrCreate(): ContainerLifecycle = lifecycle
         ?: ContainerLifecycle().also { lifecycle = it }
 
     private fun trackJob(job: Job) {
