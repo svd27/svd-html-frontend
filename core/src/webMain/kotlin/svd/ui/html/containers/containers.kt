@@ -58,4 +58,7 @@ class Main(id: String = "") : Container<HTMLElement>(Tag.Main, id)
 fun <T : HTMLElement> Container<T>.main(id: String = "", init: Main.() -> Unit): Main =
     add(id, Main::class, ::Main, init)
 
+class Section(id: String = "") : Container<HTMLElement>(Tag.Section, id)
 
+fun <T : HTMLElement> Container<T>.section(id: String = "", init: Section.() -> Unit = {}): Section =
+    add(id, Section::class, ::Section, init)

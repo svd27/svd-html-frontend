@@ -1,0 +1,78 @@
+.svd-app-layout,
+.svd-border-layout {
+    display: grid;
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr) minmax(0, auto);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.svd-app-layout__header,
+.svd-border-layout__header {
+    grid-area: header;
+}
+
+.svd-app-layout__start,
+.svd-border-layout__start {
+    grid-area: start;
+}
+
+.svd-app-layout__main {
+    grid-area: main;
+    min-width: 0;
+}
+
+.svd-border-layout__center {
+    grid-area: center;
+    min-width: 0;
+}
+
+.svd-app-layout__end,
+.svd-border-layout__end {
+    grid-area: end;
+}
+
+.svd-app-layout__footer,
+.svd-border-layout__footer {
+    grid-area: footer;
+}
+
+.svd-app-layout {
+    min-height: 100vh;
+    min-height: 100dvh;
+    grid-template-areas:
+        "header header header"
+        "start main end"
+        "footer footer footer";
+}
+
+.svd-border-layout {
+    grid-template-areas:
+        "header header header"
+        "start center end"
+        "footer footer footer";
+}
+
+@media (max-width: 48rem) {
+    .svd-app-layout,
+    .svd-border-layout {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto;
+    }
+
+    .svd-app-layout {
+        grid-template-areas:
+            "header"
+            "start"
+            "main"
+            "end"
+            "footer";
+    }
+
+    .svd-border-layout {
+        grid-template-areas:
+            "header"
+            "start"
+            "center"
+            "end"
+            "footer";
+    }
+}
