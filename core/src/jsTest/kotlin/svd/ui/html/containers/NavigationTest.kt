@@ -1,0 +1,92 @@
+@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+
+package svd.ui.html.containers
+
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import web.events.Event
+
+class NavigationTest : FunSpec({
+    test("renders accessible navigation links and marks the selected page") {
+        runTest {
+            val root = Div()
+            root.provideCoroutineScope(this)
+            val selected = mutableListOf<String>()
+            val navigation = root.navigation(
+                ariaLabel = "Application",
+                items = listOf(
+                    NavigationItem("home", "Home", "#home"),
+                    NavigationItem("admin", "Admin", "#admin"),
+                ),
+                selectedKey = "home",
+                onNavigate = { key, _ -> selected += key },
+            )
+
+            navigation.element.tagName.lowercase() shouldBe "nav"
+            navigation.element.getAttribute("aria-label") shouldBe "Application"
+            navigation.element.querySelectorAll("ul > li > a").length shouldBe 2
+            navigation.element.querySelector("a[href='#home']")?.getAttribute("aria-current") shouldBe "page"
+            navigation.element.querySelector("a[href='#admin']")?.getAttribute("aria-current") shouldBe null
+
+            navigation.select("admin")
+            navigation.element.querySelector("a[href='#home']")?.getAttribute("aria-current") shouldBe null
+            navigation.element.querySelector("a[href='#admin']")?.getAttribute("aria-current") shouldBe "page"
+
+            navigation.element.querySelector("a[href='#admin']")!!.dispatchEvent(Event(clickEventType))
+            runCurrent()
+            selected shouldBe listOf("admin")
+
+            root.dispose()
+        }
+    }
+
+    test("renders grouped links and custom controls in separate list groups") {
+        runTest {
+            val root = Div()
+            root.provideCoroutineScope(this)
+            val navigation = root.navigation(
+                groups = listOf(
+                    NavigationGroup(
+                        items = listOf(NavigationItem("home", "Home", "#home")),
+                        className = "main-links",
+                    ),
+                    NavigationGroup<String>(
+                        ariaLabel = "Display settings",
+                        className = "end-group",
+                        content = { button(id = "theme-toggle") { +"Theme" } },
+                    ),
+                ),
+                selectedKey = "home",
+            )
+
+            navigation.element.querySelectorAll("ul.svd-navigation__group").length shouldBe 2
+            navigation.element.querySelector("ul.main-links > li > a[href='#home']")
+                ?.getAttribute("aria-current") shouldBe "page"
+            navigation.element.querySelector("ul.end-group")?.getAttribute("aria-label") shouldBe "Display settings"
+            navigation.element.querySelector("ul.end-group > li > button#theme-toggle")?.textContent shouldBe "Theme"
+
+            root.dispose()
+        }
+    }
+
+    test("requires distinct keys and accessible link content") {
+        val root = Div()
+
+        shouldThrow<IllegalArgumentException> {
+            root.navigation(
+                items = listOf(
+                    NavigationItem("same", "Home", "#home"),
+                    NavigationItem("same", "Admin", "#admin"),
+                ),
+            )
+        }
+        shouldThrow<IllegalArgumentException> {
+            root.navigation(items = listOf(NavigationItem("home", " ", "#home")))
+        }
+
+        root.dispose()
+    }
+})

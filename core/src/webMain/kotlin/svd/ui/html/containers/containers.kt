@@ -16,6 +16,16 @@ class Div(id: String = "") : Container<HTMLDivElement>(Tag.Div, id)
 fun <T : HTMLElement> Container<T>.div(id: String = "", init: Div.() -> Unit = {}): Div =
     add(id, Div::class, ::Div, init)
 
+class Ul(id: String = "") : Container<HTMLUListElement>(Tag.Ul, id)
+
+fun <T : HTMLElement> Container<T>.ul(id: String = "", init: Ul.() -> Unit = {}): Ul =
+    add(id, Ul::class, ::Ul, init)
+
+class Li(id: String = "") : Container<HTMLLIElement>(Tag.Li, id)
+
+fun <T : HTMLElement> Container<T>.li(id: String = "", init: Li.() -> Unit = {}): Li =
+    add(id, Li::class, ::Li, init)
+
 class Button(id: String = "") : Container<HTMLButtonElement>(Tag.Button, id)
 
 fun <T : HTMLElement> Container<T>.button(id: String = "", init: Button.() -> Unit): Button =

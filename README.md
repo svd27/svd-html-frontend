@@ -54,6 +54,29 @@ ViewModel cancels the old subscription, though an input already accepted by the 
 
 Event handlers use the same reconciliation. `onEvent { click { ... } }` — and its convenience alias `onClick(handler)` — installs one handler per event type per control; inside `bind` and `bindItems` render blocks each re-render replaces the handler instead of stacking another listener, so handlers are safe on dynamically rendered controls. The flow-style event APIs (`clickedFlow`, `changedFlow`, ...) remain cold flows for setup-level composition outside render blocks.
 
+### Core navigation
+
+`Navigation` is a state-manager-independent component that renders a labeled `<nav>` landmark containing a list of ordinary links. Its `select` method updates `aria-current="page"`; link clicks are delivered synchronously with the original DOM event so applications can call `preventDefault()` before browser navigation when implementing client-side screen changes:
+
+```kotlin
+val nav = navigation(
+    ariaLabel = "Primary",
+    items = listOf(
+        NavigationItem("home", "Home", "#home"),
+        NavigationItem("settings", "Settings", "#settings")
+    ),
+    selectedKey = "home",
+    onNavigate = { key, event ->
+        event.preventDefault()
+        showScreen(key)
+    }
+)
+```
+
+The optional `svd-html-ballast` module adds `Navigation.bindTo(viewModel, selectedKey, input)`: it synchronizes the current link from ViewModel state and maps a link activation to an input, preventing the anchor's default navigation. Core remains independent of Ballast; omit the adapter when links should follow their native `href`.
+
+For grouped navigation, pass `NavigationGroup` values instead of a single `items` list. Each group renders as a separate `<ul class="svd-navigation__group">`; a group's optional `className` can be styled independently, and its optional `content` block is placed in a list item for controls that are not links. For example, a header can put a theme selector in its own group and push that group to the inline end with `margin-inline-start: auto`. The original `items` overload remains available for a single group.
+
 For reusable field selectors and input mappings, implement `StateWrapper` and declare fields once:
 
 ```kotlin
