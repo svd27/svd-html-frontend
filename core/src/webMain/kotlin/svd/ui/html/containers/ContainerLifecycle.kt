@@ -4,30 +4,26 @@ import kotlinx.coroutines.Job
 import web.html.HTMLElement
 
 internal const val generatedChildIdPrefix = "\uE000"
+internal const val renderChildIdPrefix = "\uE001"
+
+internal fun isReservedChildId(id: String): Boolean =
+    id.startsWith(generatedChildIdPrefix) || id.startsWith(renderChildIdPrefix)
 
 internal class ManagedChild(
     val container: Container<*>,
     initialize: () -> Unit,
-    val collectionManaged: Boolean,
-    private val deferredInitialization: DeferredBindingInitialization?
+    val collectionManaged: Boolean
 ) {
     private var initialize: (() -> Unit)? = initialize
 
     fun initialize() {
         val initialize = initialize ?: return
         this.initialize = null
-        try {
-            initialize()
-            deferredInitialization?.finish(true)
-        } catch (error: Throwable) {
-            deferredInitialization?.finish(false)
-            throw error
-        }
+        initialize()
     }
 
     fun cancelInitialization() {
         initialize = null
-        deferredInitialization?.finish(true)
     }
 }
 
@@ -45,12 +41,11 @@ internal class ContainerLifecycle {
         id: String,
         container: Container<*>,
         initialize: () -> Unit,
-        collectionManaged: Boolean = false,
-        deferredInitialization: DeferredBindingInitialization? = null
+        collectionManaged: Boolean = false
     ) {
         val children = childrenById ?: linkedMapOf<String, ManagedChild>().also { childrenById = it }
         check(id !in children) { "A managed child with ID $id already exists" }
-        children[id] = ManagedChild(container, initialize, collectionManaged, deferredInitialization)
+        children[id] = ManagedChild(container, initialize, collectionManaged)
     }
 
     fun initializeChild(id: String, element: HTMLElement) {

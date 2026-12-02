@@ -58,7 +58,7 @@ fun <T : Container<*>> Application(
 ): Application = Application.withRoot(id, rootFactory, init)
 
 @OptIn(ExperimentalWasmJsInterop::class)
-private fun emptyMutationObserverInit(): MutationObserverInit = js("{}")
+private fun emptyMutationObserverInit(): MutationObserverInit = js("({})")
 
 fun mutationObserverInit(
     childList: Boolean = false,

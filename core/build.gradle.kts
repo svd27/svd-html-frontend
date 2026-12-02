@@ -53,6 +53,14 @@ kotlin {
             }
         }
 
+        getByName("wasmJsTest") {
+            dependencies {
+                implementation(kotlin("test"))
+                implementation(libs.kotest.framework.engine)
+                implementation(libs.kotest.assertions.core)
+            }
+        }
+
         getByName("jvmTest") {
             dependencies {
                 implementation(libs.kotest.runner.junit5)

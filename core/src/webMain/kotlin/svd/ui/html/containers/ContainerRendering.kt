@@ -6,14 +6,17 @@ import web.dom.document
 
 internal fun Container<*>.renderManagedChildren(block: () -> Unit) {
     val previousKeys = activeRenderKeys
+    val previousRenderChildIdCounter = renderChildIdCounter
     val keys = mutableListOf<String>()
     activeRenderKeys = keys
+    renderChildIdCounter = 0
     var succeeded = false
     try {
         block()
         succeeded = true
     } finally {
         activeRenderKeys = previousKeys
+        renderChildIdCounter = previousRenderChildIdCounter
         if (succeeded) {
             if (previousKeys != null) {
                 previousKeys.addAll(keys)

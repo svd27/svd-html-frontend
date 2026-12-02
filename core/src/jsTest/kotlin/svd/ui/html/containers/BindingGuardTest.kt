@@ -6,12 +6,14 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeSameInstanceAs
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import web.events.Event
 import web.html.HTMLElement
 
 class BindingGuardTest : FunSpec({
@@ -143,6 +145,135 @@ class BindingGuardTest : FunSpec({
             runCurrent()
             elementTexts(root) shouldContainExactly listOf("one", "two")
             root.element.childNodes.length shouldBe 3
+            root.dispose()
+        }
+    }
+
+    test("unkeyed children in a render pass are reused by position and swept when omitted") {
+        runTest {
+            val root = Div()
+            root.provideCoroutineScope(CoroutineScope(coroutineContext))
+            lateinit var first: Div
+            lateinit var second: Div
+
+            root.renderBindingPass {
+                first = root.div { +"a" }
+                second = root.div { +"b" }
+            }
+            root.renderBindingPass {
+                root.div { +"a2" } shouldBeSameInstanceAs first
+                root.div { +"b2" } shouldBeSameInstanceAs second
+            }
+            first.element.textContent shouldBe "a2"
+
+            root.renderBindingPass {
+                root.div { +"only" } shouldBeSameInstanceAs first
+            }
+            second.element.parentNode shouldBe null
+            (first.element.parentNode != null) shouldBe true
+            root.dispose()
+        }
+    }
+
+    test("a type change at an unkeyed position replaces the child") {
+        runTest {
+            val root = Div()
+            root.provideCoroutineScope(CoroutineScope(coroutineContext))
+            lateinit var divChild: Div
+            lateinit var buttonChild: Container<*>
+
+            root.renderBindingPass { divChild = root.div { +"a" } }
+            root.renderBindingPass { buttonChild = root.button { +"b" } }
+
+            divChild.element.parentNode shouldBe null
+            (buttonChild.element.parentNode != null) shouldBe true
+            root.element.children.length shouldBe 1
+            root.dispose()
+        }
+    }
+
+    test("setup children keep their identity across later render passes") {
+        runTest {
+            val root = Div()
+            root.provideCoroutineScope(CoroutineScope(coroutineContext))
+            val setupChild = root.div { +"setup" }
+
+            lateinit var rendered: Div
+            root.renderBindingPass { rendered = root.div { +"rendered" } }
+            val firstRendered = rendered
+            root.renderBindingPass { rendered = root.div { +"rendered2" } }
+
+            rendered shouldBeSameInstanceAs firstRendered
+            setupChild.element.textContent shouldBe "setup"
+            (setupChild.element.parentNode != null) shouldBe true
+            root.element.children.length shouldBe 2
+            root.dispose()
+        }
+    }
+
+    test("unkeyed children in item render blocks are reused by position") {
+        runTest {
+            val root = Div()
+            root.provideCoroutineScope(CoroutineScope(coroutineContext))
+            val items = MutableStateFlow(listOf(1 to "one"))
+            val cells = mutableListOf<Div>()
+
+            root.bindItems(items, key = { it.first }, wrap = { Div() }) { item ->
+                cells += div { +item.second }
+            }
+            runCurrent()
+            items.value = listOf(1 to "uno")
+            runCurrent()
+
+            cells.size shouldBe 2
+            (cells[1] === cells[0]) shouldBe true
+            cells[1].element.textContent shouldBe "uno"
+            root.dispose()
+        }
+    }
+
+    test("event handlers inside a render pass refresh instead of stacking listeners") {
+        runTest {
+            val root = Div()
+            root.provideCoroutineScope(CoroutineScope(coroutineContext))
+            var first = 0
+            var second = 0
+            lateinit var button: Div
+
+            root.renderBindingPass {
+                button = root.div(id = "button") {}
+                button.onEvent { click { first++ } }
+            }
+            button.element.dispatchEvent(Event(clickEventType))
+            runCurrent()
+            first shouldBe 1
+
+            root.renderBindingPass {
+                root.div(id = "button") {}
+                button.onClick { second++ }
+            }
+            button.element.dispatchEvent(Event(clickEventType))
+            runCurrent()
+            first shouldBe 1
+            second shouldBe 1
+
+            root.dispose()
+            button.element.dispatchEvent(Event(clickEventType))
+            runCurrent()
+            second shouldBe 1
+        }
+    }
+
+    test("direct listener installation inside a render pass throws") {
+        runTest {
+            val root = Div()
+            root.provideCoroutineScope(CoroutineScope(coroutineContext))
+
+            shouldThrow<IllegalStateException> {
+                root.renderBindingPass {
+                    root.div(id = "field") {}.addEventListener(clickEventType) {}
+                }
+            }
             root.dispose()
         }
     }

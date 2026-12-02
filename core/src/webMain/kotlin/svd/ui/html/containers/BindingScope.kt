@@ -176,7 +176,6 @@ internal class BindingScope(private val owner: Container<*>) {
 internal class BindingPass(private val bindingScope: BindingScope) {
     private val requests = mutableListOf<BindingRequest>()
     private val reconciliation = mutableListOf<() -> Unit>()
-    private var pendingInitializers = 0
     private var renderCompleted = false
     private var failed = false
     private var stale = false
@@ -192,19 +191,10 @@ internal class BindingPass(private val bindingScope: BindingScope) {
         requests.add(request)
     }
 
-    fun deferInitializer(): DeferredBindingInitialization {
-        pendingInitializers++
-        return DeferredBindingInitialization(this)
-    }
-
     fun renderFinished(success: Boolean) {
         renderCompleted = true
         if (!success) fail()
         commitIfReady()
-    }
-
-    fun runDeferredInitializer(block: () -> Unit) {
-        if (isActive) bindingScope.withPass(this, block)
     }
 
     fun onCommit(action: () -> Unit) {
@@ -221,12 +211,6 @@ internal class BindingPass(private val bindingScope: BindingScope) {
         requests.removeAll { it.control === control }
     }
 
-    internal fun initializerFinished(success: Boolean) {
-        if (!success) fail()
-        pendingInitializers--
-        commitIfReady()
-    }
-
     private fun fail() {
         failed = true
         requests.clear()
@@ -234,21 +218,11 @@ internal class BindingPass(private val bindingScope: BindingScope) {
     }
 
     private fun commitIfReady() {
-        if (!renderCompleted || pendingInitializers != 0 || !isActive) return
+        if (!renderCompleted || !isActive) return
         reconciliation.toList().forEach { it() }
         reconciliation.clear()
         bindingScope.complete(this, requests.toList())
         requests.clear()
-    }
-}
-
-internal class DeferredBindingInitialization(private val pass: BindingPass) {
-    private var completed = false
-
-    fun finish(success: Boolean) {
-        if (completed) return
-        completed = true
-        pass.initializerFinished(success)
     }
 }
 

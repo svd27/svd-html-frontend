@@ -34,6 +34,7 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
         get() = element.getChildId().orEmpty()
     var addPolicy: AddPolicy = AddPolicy.APPEND
     private var nextChildId = 0
+    internal var renderChildIdCounter = 0
     internal var lifecycle: ContainerLifecycle? = null
     private var disposed = false
     internal var managedParent: Container<*>? = null
@@ -66,8 +67,8 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
 
     init {
         if (id.isNotBlank()) {
-            require(!id.startsWith(generatedChildIdPrefix)) {
-                "Managed child IDs starting with $generatedChildIdPrefix are reserved"
+            require(!isReservedChildId(id)) {
+                "Managed child IDs starting with $generatedChildIdPrefix or $renderChildIdPrefix are reserved"
             }
             element.addChildId(id)
         }
@@ -99,26 +100,37 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
         create: () -> C,
         init: C.() -> Unit
     ): C {
-        val key = id.takeIf { it.isNotBlank() }
-        val renderKeys = if (key == null) null else activeRenderKeys
-        if (key != null) {
-            require(!key.startsWith(generatedChildIdPrefix)) {
-                "Managed child IDs starting with $generatedChildIdPrefix are reserved"
+        val explicitKey = id.takeIf { it.isNotBlank() }
+        val renderKeys = activeRenderKeys
+        val key = when {
+            explicitKey != null -> {
+                require(!isReservedChildId(explicitKey)) {
+                    "Managed child IDs starting with $generatedChildIdPrefix or $renderChildIdPrefix are reserved"
+                }
+                explicitKey
             }
+            renderKeys != null -> "$renderChildIdPrefix${renderChildIdCounter++}"
+            else -> null
+        }
+        if (key != null) {
             if (renderKeys != null) {
                 require(key !in renderKeys) { "A managed child with key $key was rendered more than once" }
                 renderKeys.add(key)
             }
-
             lifecycle?.child(key)?.let { existing ->
                 check(lifecycle?.isCollectionManaged(key) != true) {
                     "A managed child with key $key is owned by a collection binding"
                 }
-                check(existing::class == containerType) { "A managed child with key $key has a different type" }
-                @Suppress("UNCHECKED_CAST")
-                val reused = existing as C
-                reused.render { reused.init() }
-                return reused
+                if (existing::class == containerType) {
+                    @Suppress("UNCHECKED_CAST")
+                    val reused = existing as C
+                    reused.render { reused.init() }
+                    return reused
+                }
+                if (explicitKey != null) {
+                    error("A managed child with key $key has a different type")
+                }
+                removeManagedChild(existing)
             }
         }
 
@@ -132,21 +144,9 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
         } else {
             { child.render { child.init() } }
         }
-        val deferredPass = if (key == null) activeBindingPassForDescendants() else null
-        val deferredInitialization = deferredPass?.deferInitializer()
-        val managedInitialize = if (deferredPass == null) {
-            initialize
-        } else {
-            { deferredPass.runDeferredInitializer(initialize) }
-        }
-        try {
-            state.addChild(childId, child, managedInitialize, deferredInitialization = deferredInitialization)
-        } catch (error: Throwable) {
-            deferredInitialization?.finish(true)
-            throw error
-        }
+        state.addChild(childId, child, initialize)
         child.managedParent = this
-        val anchor = if (key != null && renderKeys != null) ensureKeyedRenderAnchor() else null
+        val anchor = if (renderKeys != null) ensureKeyedRenderAnchor() else null
         if (anchor == null) element.append(child.element) else element.insertBefore(child.element, anchor)
         if (key != null) state.initializeChild(childId, child.element)
         return child
@@ -154,11 +154,14 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
 
     internal fun addBefore(child: Container<*>, anchor: Node, init: () -> Unit) {
         check(anchor.parentNode == element) { "The collection anchor is no longer attached to its container" }
-        check(child.element.parentNode == null) { "A collection wrapper must not already be attached" }
+        check(child.element.parentNode == null) {
+            "A collection wrapper must not already be attached; wrap must create a new detached container " +
+                "(for example TableRow(id)) instead of adding one to the parent"
+        }
         val requestedId = child.id.takeIf { it.isNotBlank() }
         if (requestedId != null) {
-            require(!requestedId.startsWith(generatedChildIdPrefix)) {
-                "Managed child IDs starting with $generatedChildIdPrefix are reserved"
+            require(!isReservedChildId(requestedId)) {
+                "Managed child IDs starting with $generatedChildIdPrefix or $renderChildIdPrefix are reserved"
             }
         }
         val id = requestedId ?: "$generatedChildIdPrefix${nextChildId++}"
@@ -223,6 +226,10 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
     }
 
     internal fun <E : Event> addEventListener(type: EventType<E>, listener: (E) -> Unit) {
+        check(activeBindingPassForDescendants() == null) {
+            "Event listeners must not be installed inside a bind or item render block; " +
+                "they would be registered again on every render. Install them in setup code."
+        }
         val disposeListener = {
             element.removeEventListener(type, listener)
             Unit

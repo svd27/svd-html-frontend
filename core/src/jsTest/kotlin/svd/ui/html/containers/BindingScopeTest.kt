@@ -75,39 +75,6 @@ class BindingScopeTest : FunSpec({
         parentJob?.isActive shouldBe true
     }
 
-    test("deferred initializers from stale passes cannot commit bindings") {
-        val root = Div()
-        val parentJob = currentCoroutineContext()[Job]
-        root.provideCoroutineScope(CoroutineScope(currentCoroutineContext()))
-        val role = Any()
-        var creations = 0
-
-        fun register(control: Div) = control.registerBinding(
-            role = role,
-            create = {
-                creations++
-                object : BindingHandle {
-                    override fun dispose() = Unit
-                }
-            },
-            refresh = {}
-        )
-
-        root.renderBindingPass {
-            root.div { register(this) }
-        }
-        root.renderBindingPass {
-            root.div { register(this) }
-        }
-
-        creations shouldBe 0
-        withContext(Dispatchers.Main) { delay(1) }
-        creations shouldBe 1
-
-        root.dispose()
-        parentJob?.isActive shouldBe true
-    }
-
     test("nested render boundaries reconcile independently") {
         val root = Div()
         root.provideCoroutineScope(CoroutineScope(currentCoroutineContext()))
