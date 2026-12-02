@@ -1,9 +1,10 @@
 # SVD HTML
 
-A Kotlin Multiplatform HTML UI library split into two modules:
+A Kotlin Multiplatform HTML UI library split into optional modules:
 
 - `svd-html-core` contains the platform-neutral and browser-facing HTML APIs.
 - `svd-html-ballast` exposes Ballast Core/ViewModel dependencies and re-exports core for integration code.
+- `svd-html-lucide` provides Lucide SVG icons for JS and Wasm browser applications.
 
 The library has its own Gradle settings, dependency catalog, properties, and wrapper, so it can be built independently of the sample parent project.
 
@@ -200,7 +201,22 @@ richTable(peopleTableConfig) {
 
 `peopleRepository.getPage` should translate the request into its own service contract and return the resulting rows and page metadata in a `RichTablePage`; the table never reorders them. Page indexes in provider requests are zero-based, while the visible page number is one-based. A property column with `edit` is display-only until double-clicked or long-pressed (500 ms); it then shows a default text input. Supply `renderer = { value -> ... }` to render custom display content, or `editor = { person, onUpdate -> ... }` to build a custom editor component and send updated rows through `onUpdate`. Edits are committed on the input's `change` event; return `null` from `edit` to reject a value. The `onEdit` suspend callback completes before the table requests the current page again. Custom keyed columns can use `richTableColumn(key, header) { item, onUpdate -> ... }`; an optional `editor` builder enables the same double-click/long-press transition, and calling `onUpdate` submits the edited row through the same update-and-refresh path.
 
+The optional `sortIconRenderer` in `RichTableConfig.Builder` renders inside a managed span for each sortable header. It is called with `null` when the column is not currently sorted, or with the active `SortDirection`; use that state to render an unsorted, ascending, or descending indicator. Core does not depend on an icon library, so applications can provide text, custom markup, or an optional module such as `svd-html-lucide`.
+
 The event-handler DSL includes `doubleClick`, `pointerDown`, `pointerUp`, and `pointerCancel` handlers for gesture-driven components. Existing `Tag` values cover the elements needed by the table/editor API, and `tag(Tag.X)` can create any tag without a dedicated convenience builder.
+
+### Lucide icons
+
+The optional `svd-html-lucide` module currently includes a small initial icon selection from Lucide `1.86.0` and depends on core. Import `svd.ui.html.lucide.*` to use the managed `lucideIcon` extension. Its `ArrowUpDown`, `ArrowUp`, and `ArrowDown` icons can be supplied to `sortIconRenderer` for unsorted, ascending, and descending states:
+
+```kotlin
+div {
+    lucideIcon(LucideIcons.Search, size = 20, className = "toolbar-icon")
+    lucideIcon(LucideIcons.X, label = "Close")
+}
+```
+
+Icons are static SVG markup, so no script, stylesheet, network request, or application startup initialization is needed. Icons are hidden from assistive technology by default; provide a nonblank `label` to render a named image. Each helper call creates a managed `Span`; the SVG descendants are inserted as trusted literal markup and are not managed containers. The included definitions and license notices are in `lucide/`.
 
 Compile the browser targets from this directory with:
 

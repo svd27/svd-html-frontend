@@ -1,0 +1,119 @@
+package svd.ui.html.lucide
+
+import svd.ui.html.containers.Container
+import svd.ui.html.containers.Span
+import svd.ui.html.containers.inlineLiteralHTML
+import web.html.HTMLElement
+
+/** Lucide release used for the icon definitions in this module. */
+const val LUCIDE_VERSION = "1.86.0"
+
+/** A static Lucide icon definition. */
+class LucideIcon internal constructor(
+    val name: String,
+    internal val elements: String,
+)
+
+/** The initial, tree-shakeable selection of Lucide icons provided by this module. */
+object LucideIcons {
+    val Search = LucideIcon(
+        name = "search",
+        elements = """
+            <path d="m21 21-4.34-4.34"></path>
+            <circle cx="11" cy="11" r="8"></circle>
+        """.trimIndent(),
+    )
+
+    val Menu = LucideIcon(
+        name = "menu",
+        elements = """
+            <path d="M4 5h16"></path>
+            <path d="M4 12h16"></path>
+            <path d="M4 19h16"></path>
+        """.trimIndent(),
+    )
+
+    val X = LucideIcon(
+        name = "x",
+        elements = """
+            <path d="m18 6-12 12"></path>
+            <path d="m6 6 12 12"></path>
+        """.trimIndent(),
+    )
+
+    val ArrowUp = LucideIcon(
+        name = "arrow-up",
+        elements = """
+            <path d="m5 12 7-7 7 7"></path>
+            <path d="M12 19V5"></path>
+        """.trimIndent(),
+    )
+
+    val ArrowDown = LucideIcon(
+        name = "arrow-down",
+        elements = """
+            <path d="M12 5v14"></path>
+            <path d="m19 12-7 7-7-7"></path>
+        """.trimIndent(),
+    )
+
+    val ArrowUpDown = LucideIcon(
+        name = "arrow-up-down",
+        elements = """
+            <path d="m21 16-4 4-4-4"></path>
+            <path d="M17 20V4"></path>
+            <path d="m3 8 4-4 4 4"></path>
+            <path d="M7 4v16"></path>
+        """.trimIndent(),
+    )
+}
+
+/**
+ * Adds a managed span containing a static Lucide SVG. The SVG is decorative by default; set [label]
+ * to expose it as a named image. The generated SVG descendants are raw markup, not managed containers.
+ */
+fun <T : HTMLElement> Container<T>.lucideIcon(
+    icon: LucideIcon,
+    size: Int = 24,
+    strokeWidth: Int = 2,
+    className: String? = null,
+    label: String? = null,
+    id: String = "",
+): Span {
+    require(size > 0) { "Lucide icon size must be greater than zero" }
+    require(strokeWidth > 0) { "Lucide icon stroke width must be greater than zero" }
+    require(label == null || label.isNotBlank()) { "A Lucide icon label must not be blank" }
+
+    val svg = buildString {
+        append("<svg xmlns=\"http://www.w3.org/2000/svg\"")
+        append(" width=\"$size\" height=\"$size\" viewBox=\"0 0 24 24\"")
+        append(" fill=\"none\" stroke=\"currentColor\" stroke-width=\"$strokeWidth\"")
+        append(" stroke-linecap=\"round\" stroke-linejoin=\"round\" focusable=\"false\"")
+        className?.takeIf(String::isNotBlank)?.let {
+            append(" class=\"${it.escapeHtmlAttribute()}\"")
+        }
+        if (label == null) {
+            append(" aria-hidden=\"true\"")
+        } else {
+            append(" role=\"img\" aria-label=\"${label.escapeHtmlAttribute()}\"")
+        }
+        append(">")
+        append(icon.elements)
+        append("</svg>")
+    }
+
+    return inlineLiteralHTML(svg, id)
+}
+
+private fun String.escapeHtmlAttribute(): String = buildString(length) {
+    for (character in this@escapeHtmlAttribute) {
+        when (character) {
+            '&' -> append("&amp;")
+            '"' -> append("&quot;")
+            '\'' -> append("&#39;")
+            '<' -> append("&lt;")
+            '>' -> append("&gt;")
+            else -> append(character)
+        }
+    }
+}

@@ -45,6 +45,42 @@ class RichTableTest : FunSpec({
         builder.build().caption shouldBe "People"
     }
 
+    test("sort icon renderer receives the current sortable-header direction") {
+        runTest {
+            val table = Div().richTable(
+                RichTableConfig.Builder<Person, Int>().apply {
+                    caption = "People"
+                    idOf = Person::id
+                    columns = listOf(richTableColumn(Person::name))
+                    dataProvider = RichTableDataProvider {
+                        RichTablePage(emptyList(), pageIndex = 0, pageSize = 25, totalItems = 0, totalPages = 0)
+                    }
+                    sortKeys = setOf(SortKey("name"))
+                    sortIconRenderer = { direction ->
+                        element.textContent = when (direction) {
+                            SortDirection.ASCENDING -> "ascending"
+                            SortDirection.DESCENDING -> "descending"
+                            null -> "unsorted"
+                        }
+                    }
+                }.build(),
+            )
+            table.provideCoroutineScope(this)
+
+            fun indicatorText() = table.element.querySelector("[data-sort-indicator-for=\"name\"]")?.textContent
+
+            indicatorText() shouldBe "unsorted"
+            table.sortBy(SortKey("name"))
+            runCurrent()
+            indicatorText() shouldBe "ascending"
+            table.sortBy(SortKey("name"))
+            runCurrent()
+            indicatorText() shouldBe "descending"
+
+            table.dispose()
+        }
+    }
+
     test("requests pages from the provider and preserves its order in accessible table markup") {
         runTest {
             val requests = mutableListOf<RichTablePageRequest>()

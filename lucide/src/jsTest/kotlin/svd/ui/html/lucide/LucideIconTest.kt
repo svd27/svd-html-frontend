@@ -1,0 +1,64 @@
+package svd.ui.html.lucide
+
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import svd.ui.html.containers.Div
+
+class LucideIconTest : FunSpec({
+    test("renders a decorative icon in a managed span") {
+        val root = Div()
+
+        val icon = root.lucideIcon(
+            LucideIcons.Search,
+            size = 20,
+            strokeWidth = 1,
+            className = "toolbar-icon",
+            id = "search-icon",
+        )
+
+        icon.id shouldBe "search-icon"
+        val svg = icon.element.innerHTML.toString()
+        svg shouldContain "<svg"
+        svg shouldContain "width=\"20\" height=\"20\""
+        svg shouldContain "stroke-width=\"1\""
+        svg shouldContain "class=\"toolbar-icon\""
+        svg shouldContain "aria-hidden=\"true\""
+        svg shouldContain "<circle cx=\"11\" cy=\"11\" r=\"8\">"
+    }
+
+    test("renders labeled icons with escaped accessible names") {
+        val root = Div()
+        val label = "Find \"this\" & <that>"
+
+        val icon = root.lucideIcon(LucideIcons.Menu, label = label)
+        val svg = icon.element.querySelector("svg") ?: error("SVG was not rendered")
+
+        svg.getAttribute("role") shouldBe "img"
+        svg.getAttribute("aria-label") shouldBe label
+        svg.getAttribute("aria-hidden") shouldBe null
+
+    }
+
+    test("provides Lucide icons for unsorted and directional sort states") {
+        val root = Div()
+
+        val unsorted = root.lucideIcon(LucideIcons.ArrowUpDown)
+        val ascending = root.lucideIcon(LucideIcons.ArrowUp)
+        val descending = root.lucideIcon(LucideIcons.ArrowDown)
+
+        unsorted.element.querySelectorAll("svg path").length shouldBe 4
+        ascending.element.querySelectorAll("svg path").length shouldBe 2
+        descending.element.querySelectorAll("svg path").length shouldBe 2
+    }
+
+    test("rejects invalid icon dimensions and blank labels") {
+        val root = Div()
+
+        shouldThrow<IllegalArgumentException> { root.lucideIcon(LucideIcons.X, size = 0) }
+        shouldThrow<IllegalArgumentException> { root.lucideIcon(LucideIcons.X, strokeWidth = 0) }
+        shouldThrow<IllegalArgumentException> { root.lucideIcon(LucideIcons.X, label = " ") }
+
+    }
+})

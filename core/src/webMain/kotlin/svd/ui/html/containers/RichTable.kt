@@ -37,6 +37,8 @@ fun interface RichTableDataProvider<T> {
     suspend fun getPage(request: RichTablePageRequest): RichTablePage<T>
 }
 
+typealias RichTableSortIconRenderer = Span.(SortDirection?) -> Unit
+
 class RichTableConfig<T, ID : Any> private constructor(
     val caption: String,
     val idOf: (T) -> ID,
@@ -44,6 +46,7 @@ class RichTableConfig<T, ID : Any> private constructor(
     val dataProvider: RichTableDataProvider<T>,
     sortKeys: Set<SortKey>,
     val pageSize: Int,
+    val sortIconRenderer: RichTableSortIconRenderer?,
     val idToString: (ID) -> String,
     val onEdit: suspend (T) -> Unit,
     val onError: (Exception) -> Unit,
@@ -59,6 +62,7 @@ class RichTableConfig<T, ID : Any> private constructor(
         var dataProvider: RichTableDataProvider<T>? = null
         var sortKeys: Set<SortKey> = emptySet()
         var pageSize: Int = 25
+        var sortIconRenderer: RichTableSortIconRenderer? = null
         var idToString: (ID) -> String = { it.toString() }
         var onEdit: suspend (T) -> Unit = {}
         var onError: (Exception) -> Unit = {}
@@ -87,6 +91,7 @@ class RichTableConfig<T, ID : Any> private constructor(
                 dataProvider = provider,
                 sortKeys = sortKeys,
                 pageSize = pageSize,
+                sortIconRenderer = sortIconRenderer,
                 idToString = idToString,
                 onEdit = onEdit,
                 onError = onError,
@@ -154,11 +159,14 @@ class RichTable<T, ID : Any>(
     private val columns = config.columns
     private val dataProvider = config.dataProvider
     private val sortKeysByName = config.sortKeys.associateBy(SortKey::name)
+    private val sortIconRenderer = config.sortIconRenderer
     private val idToString = config.idToString
     private val onEdit = config.onEdit
     private val onError = config.onError
     private val headerCellsByKey = linkedMapOf<String, TableHeaderCell>()
     private val sortButtonsByKey = linkedMapOf<String, Button>()
+    private val sortHeaderLabelsByKey = linkedMapOf<String, String>()
+    private val sortIndicatorsByKey = linkedMapOf<String, Span>()
     private var activeSortKey: SortKey? = null
     private var activeSortDirection = SortDirection.ASCENDING
     private var pageSizeValue = config.pageSize
@@ -217,10 +225,18 @@ class RichTable<T, ID : Any>(
                 } else {
                     val sortButton = button {
                         element.setAttribute("type", "button")
-                        element.textContent = column.header
+                        if (sortIconRenderer == null) {
+                            element.textContent = column.header
+                        } else {
+                            span(id = "sort-label") { +column.header }
+                            sortIndicatorsByKey[column.key] = span(id = "sort-indicator") {
+                                element.setAttribute("data-sort-indicator-for", column.key)
+                            }
+                        }
                         onClick { sortBy(sortKey) }
                     }
                     sortButtonsByKey[column.key] = sortButton
+                    sortHeaderLabelsByKey[column.key] = column.header
                 }
             }
         }
@@ -256,6 +272,7 @@ class RichTable<T, ID : Any>(
         onEdit: suspend (T) -> Unit = {},
         onError: (Exception) -> Unit = {},
         id: String = "",
+        sortIconRenderer: RichTableSortIconRenderer? = null,
     ) : this(RichTableConfig.Builder<T, ID>().apply {
         this.caption = caption
         this.idOf = idOf
@@ -263,6 +280,7 @@ class RichTable<T, ID : Any>(
         this.dataProvider = dataProvider
         this.sortKeys = sortKeys
         this.pageSize = pageSize
+        this.sortIconRenderer = sortIconRenderer
         this.idToString = idToString
         this.onEdit = onEdit
         this.onError = onError
@@ -498,7 +516,11 @@ class RichTable<T, ID : Any>(
                     SortDirection.DESCENDING -> "currently descending"
                     null -> "not sorted"
                 }
-                button.element.setAttribute("aria-label", "Sort by ${headerCell.element.textContent}, $state")
+                button.element.setAttribute("aria-label", "Sort by ${sortHeaderLabelsByKey[key]}, $state")
+            }
+            sortIndicatorsByKey[key]?.let { indicator ->
+                indicator.setText("")
+                indicator.render { sortIconRenderer?.invoke(indicator, direction) }
             }
         }
 
@@ -528,6 +550,7 @@ fun <E : web.html.HTMLElement, T, ID : Any> Container<E>.richTable(
     onEdit: suspend (T) -> Unit = {},
     onError: (Exception) -> Unit = {},
     id: String = "",
+    sortIconRenderer: RichTableSortIconRenderer? = null,
     init: RichTable<T, ID>.() -> Unit = {},
 ): RichTable<T, ID> = richTable(
     RichTableConfig.Builder<T, ID>().apply {
@@ -541,6 +564,7 @@ fun <E : web.html.HTMLElement, T, ID : Any> Container<E>.richTable(
         this.onEdit = onEdit
         this.onError = onError
         this.id = id
+        this.sortIconRenderer = sortIconRenderer
     }.build(),
     init,
 )

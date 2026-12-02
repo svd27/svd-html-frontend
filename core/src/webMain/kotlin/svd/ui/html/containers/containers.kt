@@ -45,8 +45,11 @@ fun <T : HTMLElement> Container<T>.span(id: String = "", init: Span.() -> Unit):
  * Only pass trusted, developer-authored markup, such as a static SVG icon. Never pass user-controlled or
  * otherwise unsanitized content, because doing so can introduce cross-site scripting (XSS) vulnerabilities.
  */
-fun <T : HTMLElement> Container<T>.inlineLiteralHTML(literalHtml: String, id: String = ""): Span =
-    span(id) { element.innerHTML = literalHtml.toJsString().unsafeCast<HtmlSource>() }
+fun <T : HTMLElement> Container<T>.inlineLiteralHTML(literalHtml: String, id: String = ""): Span {
+    val inline = span(id) {}
+    inline.element.innerHTML = literalHtml.toJsString().unsafeCast<HtmlSource>()
+    return inline
+}
 
 class Article(id: String = "") : Container<HTMLElement>(Tag.Article, id)
 
