@@ -19,6 +19,7 @@ internal val doubleClickEventType: EventType<Event> = js("'dblclick'")
 internal val pointerDownEventType: EventType<Event> = js("'pointerdown'")
 internal val pointerUpEventType: EventType<Event> = js("'pointerup'")
 internal val pointerCancelEventType: EventType<Event> = js("'pointercancel'")
+internal val keyDownEventType: EventType<Event> = js("'keydown'")
 
 internal val changeEventType: EventType<Event> = js("'change'")
 

@@ -11,6 +11,7 @@ import svd.ui.html.SortKey
 import svd.ui.html.Tag
 import web.html.HTMLDivElement
 import web.html.HTMLTableCellElement
+import web.keyboard.KeyboardEvent
 import kotlin.reflect.KProperty1
 
 data class RichTablePageRequest(
@@ -39,6 +40,13 @@ fun interface RichTableDataProvider<T> {
 
 typealias RichTableSortIconRenderer = Span.(SortDirection?) -> Unit
 
+enum class RichTablePageControl {
+    PREVIOUS,
+    NEXT,
+}
+
+typealias RichTablePageIconRenderer = Span.(RichTablePageControl) -> Unit
+
 class RichTableConfig<T, ID : Any> private constructor(
     val caption: String,
     val idOf: (T) -> ID,
@@ -47,6 +55,7 @@ class RichTableConfig<T, ID : Any> private constructor(
     sortKeys: Set<SortKey>,
     val pageSize: Int,
     val sortIconRenderer: RichTableSortIconRenderer?,
+    val pageIconRenderer: RichTablePageIconRenderer?,
     val idToString: (ID) -> String,
     val onEdit: suspend (T) -> Unit,
     val onError: (Exception) -> Unit,
@@ -63,6 +72,7 @@ class RichTableConfig<T, ID : Any> private constructor(
         var sortKeys: Set<SortKey> = emptySet()
         var pageSize: Int = 25
         var sortIconRenderer: RichTableSortIconRenderer? = null
+        var pageIconRenderer: RichTablePageIconRenderer? = null
         var idToString: (ID) -> String = { it.toString() }
         var onEdit: suspend (T) -> Unit = {}
         var onError: (Exception) -> Unit = {}
@@ -92,6 +102,7 @@ class RichTableConfig<T, ID : Any> private constructor(
                 sortKeys = sortKeys,
                 pageSize = pageSize,
                 sortIconRenderer = sortIconRenderer,
+                pageIconRenderer = pageIconRenderer,
                 idToString = idToString,
                 onEdit = onEdit,
                 onError = onError,
@@ -160,11 +171,12 @@ class RichTable<T, ID : Any>(
     private val dataProvider = config.dataProvider
     private val sortKeysByName = config.sortKeys.associateBy(SortKey::name)
     private val sortIconRenderer = config.sortIconRenderer
+    private val pageIconRenderer = config.pageIconRenderer
     private val idToString = config.idToString
     private val onEdit = config.onEdit
     private val onError = config.onError
     private val headerCellsByKey = linkedMapOf<String, TableHeaderCell>()
-    private val sortButtonsByKey = linkedMapOf<String, Button>()
+    private val sortControlsByKey = linkedMapOf<String, Span>()
     private val sortHeaderLabelsByKey = linkedMapOf<String, String>()
     private val sortIndicatorsByKey = linkedMapOf<String, Span>()
     private var activeSortKey: SortKey? = null
@@ -176,9 +188,10 @@ class RichTable<T, ID : Any>(
 
     val table: Table = add(Table()) {}
     private val bodySection: TableBody
-    private val previousButton: Button
-    private val nextButton: Button
+    private val previousLink: A
+    private val nextLink: A
     private val pageStatus: Span
+    private var pageSizeInput: TextInput? = null
 
     var currentPage: Int = 1
         private set
@@ -199,6 +212,8 @@ class RichTable<T, ID : Any>(
         get() = activeSortKey?.let { activeSortDirection }
 
     init {
+        addClass("svd-rich-table")
+        table.addClass("svd-rich-table__table")
         require(config.caption.isNotBlank()) { "A rich table caption must not be blank" }
         require(this.columns.isNotEmpty()) { "A rich table must have at least one column" }
         require(this.columns.map(RichTableColumn<T>::key).distinct().size == this.columns.size) {
@@ -223,8 +238,10 @@ class RichTable<T, ID : Any>(
                 if (sortKey == null) {
                     element.textContent = column.header
                 } else {
-                    val sortButton = button {
-                        element.setAttribute("type", "button")
+                    val sortControl = span(id = "sort-control") {
+                        element.setAttribute("role", "button")
+                        element.setAttribute("tabindex", "0")
+                        element.setAttribute("data-sort-control-for", column.key)
                         if (sortIconRenderer == null) {
                             element.textContent = column.header
                         } else {
@@ -233,9 +250,16 @@ class RichTable<T, ID : Any>(
                                 element.setAttribute("data-sort-indicator-for", column.key)
                             }
                         }
-                        onClick { sortBy(sortKey) }
                     }
-                    sortButtonsByKey[column.key] = sortButton
+                    sortControl.addEventListener(clickEventType) { sortBy(sortKey) }
+                    sortControl.addEventListener(keyDownEventType) { event ->
+                        val key = event.unsafeCast<KeyboardEvent>().key
+                        if (key == "Enter" || key == " ") {
+                            event.preventDefault()
+                            sortBy(sortKey)
+                        }
+                    }
+                    sortControlsByKey[column.key] = sortControl
                     sortHeaderLabelsByKey[column.key] = column.header
                 }
             }
@@ -243,20 +267,61 @@ class RichTable<T, ID : Any>(
 
         val pagination = add(Container(Tag.Nav, "")) {}
         pagination.element.setAttribute("aria-label", "Table pagination")
-        previousButton = pagination.button {
-            element.setAttribute("type", "button")
-            element.textContent = "Previous"
+        previousLink = pagination.a {
+            href = "#"
+            element.setAttribute("data-page-control", "previous")
             element.setAttribute("aria-label", "Previous page")
-            onClick { previousPage() }
+            pageIconRenderer?.let { renderer ->
+                span {
+                    element.setAttribute("aria-hidden", "true")
+                    element.setAttribute("data-page-icon-for", "previous")
+                    renderer.invoke(this, RichTablePageControl.PREVIOUS)
+                }
+            }
+            span { element.textContent = "Previous" }
+        }
+        previousLink.addEventListener(clickEventType) { event ->
+            event.preventDefault()
+            previousPage()
         }
         pageStatus = pagination.span {
             element.setAttribute("aria-live", "polite")
         }
-        nextButton = pagination.button {
-            element.setAttribute("type", "button")
-            element.textContent = "Next"
+        nextLink = pagination.a {
+            href = "#"
+            element.setAttribute("data-page-control", "next")
             element.setAttribute("aria-label", "Next page")
-            onClick { nextPage() }
+            pageIconRenderer?.let { renderer ->
+                span {
+                    element.setAttribute("aria-hidden", "true")
+                    element.setAttribute("data-page-icon-for", "next")
+                    renderer.invoke(this, RichTablePageControl.NEXT)
+                }
+            }
+            span { element.textContent = "Next" }
+        }
+        nextLink.addEventListener(clickEventType) { event ->
+            event.preventDefault()
+            nextPage()
+        }
+        pagination.span {
+            element.setAttribute("data-page-size-control", "")
+            span { element.textContent = "Rows per page: " }
+            this@RichTable.pageSizeInput = textInput {
+                type = InputType.NUMBER
+                element.setAttribute("min", "1")
+                element.setAttribute("step", "1")
+                element.setAttribute("aria-label", "Rows per page")
+                value = pageSizeValue.toString()
+                addEventListener(changeEventType) {
+                    val requestedSize = value.toIntOrNull()
+                    if (requestedSize == null || requestedSize <= 0) {
+                        value = pageSizeValue.toString()
+                    } else {
+                        this@RichTable.setPageSize(requestedSize)
+                    }
+                }
+            }
         }
         render()
     }
@@ -273,6 +338,7 @@ class RichTable<T, ID : Any>(
         onError: (Exception) -> Unit = {},
         id: String = "",
         sortIconRenderer: RichTableSortIconRenderer? = null,
+        pageIconRenderer: RichTablePageIconRenderer? = null,
     ) : this(RichTableConfig.Builder<T, ID>().apply {
         this.caption = caption
         this.idOf = idOf
@@ -281,6 +347,7 @@ class RichTable<T, ID : Any>(
         this.sortKeys = sortKeys
         this.pageSize = pageSize
         this.sortIconRenderer = sortIconRenderer
+        this.pageIconRenderer = pageIconRenderer
         this.idToString = idToString
         this.onEdit = onEdit
         this.onError = onError
@@ -510,13 +577,13 @@ class RichTable<T, ID : Any>(
                 if (direction == null) headerCell.element.removeAttribute("aria-sort")
                 else headerCell.element.setAttribute("aria-sort", direction.ariaSortValue)
             }
-            sortButtonsByKey[key]?.let { button ->
+            sortControlsByKey[key]?.let { sortControl ->
                 val state = when (direction) {
                     SortDirection.ASCENDING -> "currently ascending"
                     SortDirection.DESCENDING -> "currently descending"
                     null -> "not sorted"
                 }
-                button.element.setAttribute("aria-label", "Sort by ${sortHeaderLabelsByKey[key]}, $state")
+                sortControl.element.setAttribute("aria-label", "Sort by ${sortHeaderLabelsByKey[key]}, $state")
             }
             sortIndicatorsByKey[key]?.let { indicator ->
                 indicator.setText("")
@@ -525,10 +592,15 @@ class RichTable<T, ID : Any>(
         }
 
         pageStatus.element.textContent = "Page $currentPage of $totalPages ($totalItemsValue rows)"
-        if (currentPage == 1) previousButton.element.setAttribute("disabled", "")
-        else previousButton.element.removeAttribute("disabled")
-        if (currentPage == totalPages) nextButton.element.setAttribute("disabled", "")
-        else nextButton.element.removeAttribute("disabled")
+        setLinkEnabled(previousLink, currentPage > 1)
+        setLinkEnabled(nextLink, currentPage < totalPages)
+        pageSizeInput?.value = pageSizeValue.toString()
+    }
+
+    private fun setLinkEnabled(link: A, enabled: Boolean) {
+        link.element.setAttribute("aria-disabled", (!enabled).toString())
+        if (enabled) link.element.removeAttribute("tabindex")
+        else link.element.setAttribute("tabindex", "-1")
     }
 }
 
@@ -551,6 +623,7 @@ fun <E : web.html.HTMLElement, T, ID : Any> Container<E>.richTable(
     onError: (Exception) -> Unit = {},
     id: String = "",
     sortIconRenderer: RichTableSortIconRenderer? = null,
+    pageIconRenderer: RichTablePageIconRenderer? = null,
     init: RichTable<T, ID>.() -> Unit = {},
 ): RichTable<T, ID> = richTable(
     RichTableConfig.Builder<T, ID>().apply {
@@ -565,6 +638,7 @@ fun <E : web.html.HTMLElement, T, ID : Any> Container<E>.richTable(
         this.onError = onError
         this.id = id
         this.sortIconRenderer = sortIconRenderer
+        this.pageIconRenderer = pageIconRenderer
     }.build(),
     init,
 )

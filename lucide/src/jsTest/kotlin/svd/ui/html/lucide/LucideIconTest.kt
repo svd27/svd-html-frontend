@@ -53,6 +53,18 @@ class LucideIconTest : FunSpec({
         descending.element.querySelectorAll("svg path").length shouldBe 2
     }
 
+    test("provides system, light, and dark theme icons") {
+        val root = Div()
+
+        val monitor = root.lucideIcon(LucideIcons.Monitor)
+        val sun = root.lucideIcon(LucideIcons.Sun)
+        val moon = root.lucideIcon(LucideIcons.Moon)
+
+        monitor.element.querySelector("svg rect")?.getAttribute("rx") shouldBe "2"
+        sun.element.querySelectorAll("svg path").length shouldBe 8
+        moon.element.querySelectorAll("svg path").length shouldBe 1
+    }
+
     test("rejects invalid icon dimensions and blank labels") {
         val root = Div()
 

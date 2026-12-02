@@ -81,6 +81,89 @@ class RichTableTest : FunSpec({
         }
     }
 
+    test("uses accessible span sorting and link pagination with page icons and a page-size input") {
+        runTest {
+            val requests = mutableListOf<RichTablePageRequest>()
+            val table = Div().richTable(
+                RichTableConfig.Builder<Person, Int>().apply {
+                    caption = "People"
+                    idOf = Person::id
+                    columns = listOf(richTableColumn(Person::name))
+                    dataProvider = RichTableDataProvider { request ->
+                        requests += request
+                        val pages = maxOf(1, (20 + request.pageSize - 1) / request.pageSize)
+                        RichTablePage(
+                            emptyList(),
+                            pageIndex = request.pageIndex.coerceAtMost(pages - 1),
+                            pageSize = request.pageSize,
+                            totalItems = 20,
+                            totalPages = pages,
+                        )
+                    }
+                    sortKeys = setOf(SortKey("name"))
+                    pageSize = 2
+                    pageIconRenderer = { control -> element.textContent = control.name.lowercase() }
+                }.build(),
+            )
+            table.provideCoroutineScope(this)
+            table.refresh()
+            runCurrent()
+
+            table.hasClass("svd-rich-table") shouldBe true
+            table.table.hasClass("svd-rich-table__table") shouldBe true
+
+            val sortControl = table.element.querySelector("[data-sort-control-for=\"name\"]")
+                ?.unsafeCast<HTMLElement>() ?: error("Sortable header control was not rendered")
+            sortControl.tagName shouldBe "SPAN"
+            sortControl.getAttribute("role") shouldBe "button"
+            sortControl.getAttribute("tabindex") shouldBe "0"
+            table.element.querySelector("th button") shouldBe null
+            sortControl.dispatchDomEvent("click")
+            runCurrent()
+            requests.last().sortDirection shouldBe SortDirection.ASCENDING
+
+            val enterEvent = js("new KeyboardEvent('keydown', { key: 'Enter', cancelable: true })").unsafeCast<Event>()
+            sortControl.dispatchEvent(enterEvent)
+            runCurrent()
+            requests.last().sortDirection shouldBe SortDirection.DESCENDING
+            enterEvent.defaultPrevented shouldBe true
+
+            val previousLink = table.element.querySelector("[data-page-control=\"previous\"]")
+                ?.unsafeCast<HTMLElement>() ?: error("Previous page link was not rendered")
+            val nextLink = table.element.querySelector("[data-page-control=\"next\"]")
+                ?.unsafeCast<HTMLElement>() ?: error("Next page link was not rendered")
+            previousLink.tagName shouldBe "A"
+            nextLink.tagName shouldBe "A"
+            previousLink.getAttribute("aria-disabled") shouldBe "true"
+            table.element.querySelector("[data-page-icon-for=\"previous\"]")?.textContent shouldBe "previous"
+            table.element.querySelector("[data-page-icon-for=\"next\"]")?.textContent shouldBe "next"
+
+            val nextClickEvent = js("new MouseEvent('click', { cancelable: true })").unsafeCast<Event>()
+            nextLink.dispatchEvent(nextClickEvent) shouldBe false
+            runCurrent()
+            requests.last().pageIndex shouldBe 1
+            previousLink.getAttribute("aria-disabled") shouldBe "false"
+
+            val pageSizeInput = table.element.querySelector("input[aria-label=\"Rows per page\"]")
+                ?.unsafeCast<HTMLInputElement>() ?: error("Page-size input was not rendered")
+            pageSizeInput.type shouldBe "number"
+            pageSizeInput.value = "5"
+            pageSizeInput.dispatchDomEvent("change")
+            runCurrent()
+            requests.last().pageSize shouldBe 5
+            requests.last().pageIndex shouldBe 0
+            table.pageSize shouldBe 5
+
+            pageSizeInput.value = "0"
+            pageSizeInput.dispatchDomEvent("change")
+            runCurrent()
+            pageSizeInput.value shouldBe "5"
+            requests.last().pageSize shouldBe 5
+
+            table.dispose()
+        }
+    }
+
     test("requests pages from the provider and preserves its order in accessible table markup") {
         runTest {
             val requests = mutableListOf<RichTablePageRequest>()

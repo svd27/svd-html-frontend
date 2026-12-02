@@ -124,6 +124,18 @@ Both layouts use stable `svd-app-layout*` or `svd-border-layout*` CSS classes an
 
 The optional `svd-layout.css` stylesheet supplies a CSS Grid arrangement and stacks the regions below `48rem`. Serve and link the stylesheet from the host page; it is not injected into the document, so application stylesheets can override it. The default visual mobile order is header, start aside, main/center, end aside, footer; call region builders in that same order to keep reading and keyboard order aligned. `AppLayout` should contain the page's only visible `main`; give each `aside` an accessible name when it represents a complementary landmark, for example with `aria-label`.
 
+### Core themes
+
+`Theme.mode` controls the page theme on the document root. It defaults to `ThemeMode.SYSTEM`; system mode removes the root `data-theme` override and allows the browser and stylesheets to follow the user's system preference. `LIGHT` and `DARK` set `<html data-theme="light">` or `<html data-theme="dark">` and update `color-scheme`, which works with frameworks such as Pico CSS and Blades that use `data-theme`:
+
+```kotlin
+Theme.mode = ThemeMode.DARK
+Theme.mode = ThemeMode.LIGHT
+Theme.mode = ThemeMode.SYSTEM
+```
+
+Use the ordinary `select` and `onEvent { change { ... } }` APIs to expose these modes in an application selector. For example, option values can use `ThemeMode.value`, and `ThemeMode.fromValue(select.value)` maps a selection back to a mode. The framework does not inject a selector or persist the user's choice; applications can choose their own control and persistence policy.
+
 ### Core forms
 
 The core module provides a Ballast- and transport-independent form container. Register value controls with a stable key and an error container; custom validators receive the current field value and a map of all registered values, which supports cross-field checks:
@@ -171,7 +183,7 @@ The `select` extension is provided by `svd-html-ballast`; `bindItems` itself liv
 
 ### Core rich tables
 
-`RichTable` renders a captioned HTML table with scoped column headers, optional row headers, editable property columns, clickable sort headers, and pagination navigation. It keeps only the current returned page: sorting and paging are sent to a `RichTableDataProvider`, which returns a `RichTablePage` in the order chosen by the backend. `SortKey` and `SortDirection` are serializable common types, so a service contract can use the same sort-key representation without coupling the table to RPC:
+`RichTable` renders a captioned HTML table with scoped column headers, optional row headers, editable property columns, span-based sortable headers, and link-based pagination. Sort spans are keyboard-operable with Enter and Space; paging links prevent browser navigation and expose disabled state accessibly. The navigation also includes a positive-integer page-size input that resets to the first page when changed. The table keeps only the current returned page: sorting and paging are sent to a `RichTableDataProvider`, which returns a `RichTablePage` in the order chosen by the backend. `SortKey` and `SortDirection` are serializable common types, so a service contract can use the same sort-key representation without coupling the table to RPC:
 
 ```kotlin
 @Serializable
@@ -201,7 +213,9 @@ richTable(peopleTableConfig) {
 
 `peopleRepository.getPage` should translate the request into its own service contract and return the resulting rows and page metadata in a `RichTablePage`; the table never reorders them. Page indexes in provider requests are zero-based, while the visible page number is one-based. A property column with `edit` is display-only until double-clicked or long-pressed (500 ms); it then shows a default text input. Supply `renderer = { value -> ... }` to render custom display content, or `editor = { person, onUpdate -> ... }` to build a custom editor component and send updated rows through `onUpdate`. Edits are committed on the input's `change` event; return `null` from `edit` to reject a value. The `onEdit` suspend callback completes before the table requests the current page again. Custom keyed columns can use `richTableColumn(key, header) { item, onUpdate -> ... }`; an optional `editor` builder enables the same double-click/long-press transition, and calling `onUpdate` submits the edited row through the same update-and-refresh path.
 
-The optional `sortIconRenderer` in `RichTableConfig.Builder` renders inside a managed span for each sortable header. It is called with `null` when the column is not currently sorted, or with the active `SortDirection`; use that state to render an unsorted, ascending, or descending indicator. Core does not depend on an icon library, so applications can provide text, custom markup, or an optional module such as `svd-html-lucide`.
+The optional `sortIconRenderer` in `RichTableConfig.Builder` renders inside a managed span for each sortable header. It is called with `null` when the column is not currently sorted, or with the active `SortDirection`; use that state to render an unsorted, ascending, or descending indicator. `pageIconRenderer` optionally renders an icon in each paging link and receives `RichTablePageControl.PREVIOUS` or `RichTablePageControl.NEXT`. Core does not depend on an icon library, so applications can provide text, custom markup, or an optional module such as `svd-html-lucide`.
+
+The optional `richtable.css` stylesheet provides default table, sorting, editing, and paging styles. Its colors use Pico tokens when available and system colors otherwise, so it follows the selected theme. Link it from the host page; it is not injected automatically, and its `--svd-rich-table-*` custom properties can be overridden by application CSS.
 
 The event-handler DSL includes `doubleClick`, `pointerDown`, `pointerUp`, and `pointerCancel` handlers for gesture-driven components. Existing `Tag` values cover the elements needed by the table/editor API, and `tag(Tag.X)` can create any tag without a dedicated convenience builder.
 
