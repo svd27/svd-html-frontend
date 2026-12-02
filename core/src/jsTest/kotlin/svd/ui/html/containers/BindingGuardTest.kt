@@ -17,14 +17,22 @@ import web.events.Event
 import web.html.HTMLElement
 
 class BindingGuardTest : FunSpec({
-    test("bindValues throws when the same flow is installed twice on one container") {
+    test("bindValues refreshes the applier when the same flow is installed twice on one container") {
         runTest {
-            val root = Div()
+            val root = Div(id = "binding-root")
             root.provideCoroutineScope(CoroutineScope(coroutineContext))
             val values = MutableStateFlow("a")
+            val first = mutableListOf<String>()
+            val second = mutableListOf<String>()
 
-            root.bindValues(values) {}
-            shouldThrow<IllegalStateException> { root.bindValues(values) {} }
+            root.bindValues(values) { first += it }
+            root.bindValues(values) { second += it }
+            runCurrent()
+            values.value = "b"
+            runCurrent()
+
+            first shouldBe emptyList()
+            second shouldContainExactly listOf("a", "b")
             root.dispose()
         }
     }
@@ -52,28 +60,36 @@ class BindingGuardTest : FunSpec({
 
             root.bindValues(values) { element.setAttribute("data-a", it) }
             root.bindValues(values, role = "b") { element.setAttribute("data-b", it) }
-            root.bindValues(values, role = "style") { element.style.color = it }
-            shouldThrow<IllegalStateException> { root.bindValues(values, role = "b") {} }
+            root.bindValues(values, role = "c") { element.setAttribute("data-c", it) }
+            runCurrent()
+
+            root.element.getAttribute("data-a") shouldBe "a"
+            root.element.getAttribute("data-b") shouldBe "a"
+            root.element.getAttribute("data-c") shouldBe "a"
             root.dispose()
         }
     }
 
-    test("bindValues throws when installed inside a render pass") {
+    test("bindValues installed inside a render pass is refreshed by a later pass instead of stacking collectors") {
         runTest {
-            val root = Div()
+            val root = Div(id = "render-root")
             root.provideCoroutineScope(CoroutineScope(coroutineContext))
             val values = MutableStateFlow("a")
+            val seen = mutableListOf<String>()
 
-            shouldThrow<IllegalStateException> {
-                root.renderBindingPass {
-                    root.bindValues(values) {}
-                }
-            }
+            root.renderBindingPass { root.bindValues(values) { seen += "first:$it" } }
+            runCurrent()
+            root.renderBindingPass { root.bindValues(values) { seen += "second:$it" } }
+            runCurrent()
+            values.value = "b"
+            runCurrent()
+
+            seen shouldContainExactly listOf("first:a", "second:b")
             root.dispose()
         }
     }
 
-    test("bindValues throws when installed inside an item render block") {
+    test("bindValues installed inside an item render block binds each item") {
         runTest {
             val errors = mutableListOf<Throwable>()
             val root = Div()
@@ -82,12 +98,19 @@ class BindingGuardTest : FunSpec({
             )
             val items = MutableStateFlow(listOf("one"))
 
-            root.bindItems(items, key = { it }, wrap = { Div() }) {
-                bindValues(MutableStateFlow(it)) {}
+            root.bindItems(items, key = { it }, wrap = { Div() }) { item ->
+                bindValues(MutableStateFlow(item)) { element.textContent = it }
             }
             runCurrent()
 
-            (errors.single() is IllegalStateException) shouldBe true
+            errors shouldBe emptyList()
+            elementTexts(root) shouldContainExactly listOf("one")
+
+            items.value = listOf("one", "two")
+            runCurrent()
+
+            errors shouldBe emptyList()
+            elementTexts(root) shouldContainExactly listOf("one", "two")
             root.dispose()
         }
     }

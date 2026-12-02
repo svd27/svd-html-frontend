@@ -1,6 +1,11 @@
+@file:OptIn(ExperimentalWasmJsInterop::class)
+
 package svd.ui.html.containers
 
+import kotlin.js.toJsString
+import kotlin.js.unsafeCast
 import svd.ui.html.Tag
+import web.html.HtmlSource
 import web.html.*
 
 fun <T : HTMLElement> Container<*>.tag(tag: Tag<T>, id: String = "", init: Container<T>.() -> Unit = {}): Container<T> =
@@ -32,6 +37,16 @@ class Span(id: String = "") : Container<HTMLSpanElement>(Tag.Span, id)
 
 fun <T : HTMLElement> Container<T>.span(id: String = "", init: Span.() -> Unit): Span =
     add(id, Span::class, ::Span, init)
+
+/**
+ * Creates a managed [Span] and inserts [literalHtml] into it as raw HTML.
+ *
+ * The browser parses this string as markup, and the resulting descendants are not managed [Container]s.
+ * Only pass trusted, developer-authored markup, such as a static SVG icon. Never pass user-controlled or
+ * otherwise unsanitized content, because doing so can introduce cross-site scripting (XSS) vulnerabilities.
+ */
+fun <T : HTMLElement> Container<T>.inlineLiteralHTML(literalHtml: String, id: String = ""): Span =
+    span(id) { element.innerHTML = literalHtml.toJsString().unsafeCast<HtmlSource>() }
 
 class Article(id: String = "") : Container<HTMLElement>(Tag.Article, id)
 

@@ -15,10 +15,16 @@ import web.html.HTMLElement
 internal val pointerEnterEventType: EventType<Event> = js("'pointerenter'")
 internal val pointerLeaveEventType: EventType<Event> = js("'pointerleave'")
 internal val clickEventType: EventType<Event> = js("'click'")
+internal val doubleClickEventType: EventType<Event> = js("'dblclick'")
+internal val pointerDownEventType: EventType<Event> = js("'pointerdown'")
+internal val pointerUpEventType: EventType<Event> = js("'pointerup'")
+internal val pointerCancelEventType: EventType<Event> = js("'pointercancel'")
+
+internal val changeEventType: EventType<Event> = js("'change'")
 
 fun Container<*>.clickedFlow(): Flow<Event> = eventFlow(clickEventType)
 
-fun Container<*>.changedFlow(): Flow<Event> = eventFlow("change")
+fun Container<*>.changedFlow(): Flow<Event> = eventFlow(changeEventType)
 
 fun Container<*>.inputFlow(): Flow<Event> = eventFlow("input")
 

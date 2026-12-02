@@ -76,7 +76,7 @@ bind(viewModel, emitInitialState = false) { state -> +state.title }
 
 Within a `bind` render pass, children reconcile by key. A child with an explicit `div(id = "...")` key keeps its identity as long as the key is re-declared: it is reused and updated in place, keyed children omitted from the next pass are removed and disposed, and children are ordered as called. Unkeyed children reconcile **by position**: the first unkeyed child call in a render block matches the first unkeyed child of the previous render, and so on, so ordinary nested markup needs no ids at all. If the element type at a position changes, the old child is replaced. Give an explicit `id` to any child whose *presence* is conditional or whose order can change — otherwise its position shifts and the child after it inherits the wrong identity (losing focus, uncommitted input, and binding subscriptions). These keys are local to the parent and are separate from the element's HTML `id` attribute. Children created in setup code outside any render block keep their identity unconditionally and are never swept by later renders. `viewModel.select { ... }` exposes a state lens as a `Flow` for core bindings such as `bindItems`.
 
-Flow-collecting installs are guarded against re-installation and against use in re-running blocks. `bindValues` (and everything built on it, such as `bindValue`, `bind`, and the event-based `bindTo`) binds a given flow instance to a given container once; binding the same flow to the same container again throws instead of silently adding a second collector. `bindItems` follows the same rule for its items flow. A `bind` render block and a `bindItems` item render block re-run on every emission, so install-once calls are rejected there with an error: call them in setup code only, and express per-render values through the render block itself or by combining the external flow into the bound state or collection. (For `bindItems` re-run with a fresh items flow per render pass, the previous region is disposed and replaced rather than duplicated.) Components composed from these primitives inherit the same protection. One-way styling conveniences (`bindAttribute`, `bindStyle`, `bindBackgroundColor`) have been removed for now and will return in a bind-safe, reconciled form.
+Flow-collecting installs are reconciled like every other binding. `bindValues` (and everything built on it, such as `bindValue`, `bind`, and the event-based `bindTo`) binds a flow to a container under a `role` (the flow instance by default): installing again with the same role refreshes the applier instead of adding a second collector, and installing with a fresh flow instance per render pass disposes the previous collector and replaces it. That makes these calls safe both in setup code and inside re-running `bind` render blocks and `bindItems` item render blocks — a nested `bind` re-subscribes when its enclosing block re-renders. `bindItems` follows the same reconciliation for its items flow, except that re-installing the *same* items flow instance on one container throws, since a collection region cannot refresh in place; re-running with a fresh items flow per render pass disposes the previous region and replaces it rather than duplicating it. Components composed from these primitives inherit the same behavior. One-way styling conveniences (`bindAttribute`, `bindStyle`, `bindBackgroundColor`) have been removed for now and will return in a bind-safe, reconciled form.
 
 For values driven by one-shot ViewModel events, pass a `Flow` that the application's existing event handling forwards:
 
@@ -167,6 +167,40 @@ div {
 ```
 
 The `select` extension is provided by `svd-html-ballast`; `bindItems` itself lives in `svd-html-core` and accepts any `Flow<Collection<T>>`. Keys must be unique within each emission. The binding is canceled with its parent container, and its anchored region keeps unrelated siblings and other collection bindings in place. The item render block runs for every retained item on each emission, so install listeners or other one-time setup outside it. Installing `bindItems` twice with the same flow on one container throws; do not call it from a re-running `bind` block (see the install-once rule above).
+
+### Core rich tables
+
+`RichTable` renders a captioned HTML table with scoped column headers, optional row headers, editable property columns, clickable sort headers, and pagination navigation. It keeps only the current returned page: sorting and paging are sent to a `RichTableDataProvider`, which returns a `RichTablePage` in the order chosen by the backend. `SortKey` and `SortDirection` are serializable common types, so a service contract can use the same sort-key representation without coupling the table to RPC:
+
+```kotlin
+@Serializable
+data class Person(val id: Int, val name: String, val age: Int)
+
+val peopleTableConfig = RichTableConfig.Builder<Person, Int>().apply {
+    caption = "People"
+    idOf = Person::id
+    columns = listOf(
+        richTableColumn(
+            Person::name,
+            rowHeader = true,
+            edit = { person, name -> person.copy(name = name) }
+        ),
+        richTableColumn(Person::age)
+    )
+    dataProvider = RichTableDataProvider { request -> peopleRepository.getPage(request) }
+    sortKeys = setOf(SortKey("name"), SortKey("age"))
+    pageSize = 20
+    onEdit = { person -> peopleRepository.update(person) }
+}.build()
+
+richTable(peopleTableConfig) {
+    refresh()
+}
+```
+
+`peopleRepository.getPage` should translate the request into its own service contract and return the resulting rows and page metadata in a `RichTablePage`; the table never reorders them. Page indexes in provider requests are zero-based, while the visible page number is one-based. A property column with `edit` is display-only until double-clicked or long-pressed (500 ms); it then shows a default text input. Supply `renderer = { value -> ... }` to render custom display content, or `editor = { person, onUpdate -> ... }` to build a custom editor component and send updated rows through `onUpdate`. Edits are committed on the input's `change` event; return `null` from `edit` to reject a value. The `onEdit` suspend callback completes before the table requests the current page again. Custom keyed columns can use `richTableColumn(key, header) { item, onUpdate -> ... }`; an optional `editor` builder enables the same double-click/long-press transition, and calling `onUpdate` submits the edited row through the same update-and-refresh path.
+
+The event-handler DSL includes `doubleClick`, `pointerDown`, `pointerUp`, and `pointerCancel` handlers for gesture-driven components. Existing `Tag` values cover the elements needed by the table/editor API, and `tag(Tag.X)` can create any tag without a dedicated convenience builder.
 
 Compile the browser targets from this directory with:
 

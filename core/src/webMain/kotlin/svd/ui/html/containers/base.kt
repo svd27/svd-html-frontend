@@ -269,9 +269,14 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
     }
 
     fun <E> bindValues(values: Flow<E>, role: Any = values, applyValue: Container<T>.(E) -> Unit) {
-        registerPinnedBinding(role, "bindValues") { scope ->
-            JobBindingHandle(scope.launch { values.collect { this@Container.applyValue(it) } })
-        }
+        registerBinding(
+            role = role,
+            create = { scope -> ValueBindingHandle(this, scope, values, applyValue) },
+            refresh = { handle ->
+                @Suppress("UNCHECKED_CAST")
+                (handle as ValueBindingHandle<T, E>).applyValue = applyValue
+            }
+        )
     }
 
     internal fun dispose() {
@@ -311,6 +316,20 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
 
 internal fun Container<*>.releaseLifecycleIfEmpty(state: ContainerLifecycle) {
     if (lifecycle === state && state.isEmpty) lifecycle = null
+}
+
+private class ValueBindingHandle<T : HTMLElement, E>(
+    container: Container<T>,
+    scope: CoroutineScope,
+    values: Flow<E>,
+    applyValue: Container<T>.(E) -> Unit
+) : BindingHandle {
+    var applyValue: Container<T>.(E) -> Unit = applyValue
+    private val job = scope.launch { values.collect { container.applyValue(it) } }
+
+    override fun dispose() {
+        job.cancel()
+    }
 }
 
 

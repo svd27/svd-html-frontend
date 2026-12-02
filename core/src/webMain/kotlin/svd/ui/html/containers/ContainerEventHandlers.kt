@@ -46,6 +46,16 @@ class ContainerEventHandlers<T : Container<*>> internal constructor(private val 
     fun exit(handler: suspend T.(Event) -> Unit) = container.registerEventHandler(pointerLeaveEventType, handler)
 
     fun click(handler: suspend T.(Event) -> Unit) = container.registerEventHandler(clickEventType, handler)
+
+    fun change(handler: suspend T.(Event) -> Unit) = container.registerEventHandler(changeEventType, handler)
+
+    fun doubleClick(handler: suspend T.(Event) -> Unit) = container.registerEventHandler(doubleClickEventType, handler)
+
+    fun pointerDown(handler: suspend T.(Event) -> Unit) = container.registerEventHandler(pointerDownEventType, handler)
+
+    fun pointerUp(handler: suspend T.(Event) -> Unit) = container.registerEventHandler(pointerUpEventType, handler)
+
+    fun pointerCancel(handler: suspend T.(Event) -> Unit) = container.registerEventHandler(pointerCancelEventType, handler)
 }
 
 fun <T : Container<*>> T.onEvent(init: ContainerEventHandlers<T>.() -> Unit) {

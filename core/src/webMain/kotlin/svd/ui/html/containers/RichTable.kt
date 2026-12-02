@@ -1,0 +1,552 @@
+@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
+
+package svd.ui.html.containers
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import svd.ui.html.SortDirection
+import svd.ui.html.SortKey
+import svd.ui.html.Tag
+import web.html.HTMLDivElement
+import web.html.HTMLTableCellElement
+import kotlin.reflect.KProperty1
+
+data class RichTablePageRequest(
+    val pageIndex: Int,
+    val pageSize: Int,
+    val sortKey: SortKey?,
+    val sortDirection: SortDirection,
+) {
+    init {
+        require(pageIndex >= 0) { "Page index must not be negative" }
+        require(pageSize > 0) { "Page size must be greater than zero" }
+    }
+}
+
+data class RichTablePage<T>(
+    val items: List<T>,
+    val pageIndex: Int,
+    val pageSize: Int,
+    val totalItems: Int,
+    val totalPages: Int,
+)
+
+fun interface RichTableDataProvider<T> {
+    suspend fun getPage(request: RichTablePageRequest): RichTablePage<T>
+}
+
+class RichTableConfig<T, ID : Any> private constructor(
+    val caption: String,
+    val idOf: (T) -> ID,
+    columns: List<RichTableColumn<T>>,
+    val dataProvider: RichTableDataProvider<T>,
+    sortKeys: Set<SortKey>,
+    val pageSize: Int,
+    val idToString: (ID) -> String,
+    val onEdit: suspend (T) -> Unit,
+    val onError: (Exception) -> Unit,
+    val id: String,
+) {
+    val columns: List<RichTableColumn<T>> = columns.toList()
+    val sortKeys: Set<SortKey> = sortKeys.toSet()
+
+    class Builder<T, ID : Any> {
+        var caption: String = ""
+        var idOf: ((T) -> ID)? = null
+        var columns: List<RichTableColumn<T>> = emptyList()
+        var dataProvider: RichTableDataProvider<T>? = null
+        var sortKeys: Set<SortKey> = emptySet()
+        var pageSize: Int = 25
+        var idToString: (ID) -> String = { it.toString() }
+        var onEdit: suspend (T) -> Unit = {}
+        var onError: (Exception) -> Unit = {}
+        var id: String = ""
+
+        fun build(): RichTableConfig<T, ID> {
+            require(caption.isNotBlank()) { "A rich table caption must not be blank" }
+            val idSelector = requireNotNull(idOf) { "A rich table ID selector must be configured" }
+            require(columns.isNotEmpty()) { "A rich table must have at least one column" }
+            require(columns.map(RichTableColumn<T>::key).distinct().size == columns.size) {
+                "Rich table column keys must be unique"
+            }
+            val provider = requireNotNull(dataProvider) { "A rich table data provider must be configured" }
+            require(sortKeys.map(SortKey::name).distinct().size == sortKeys.size) {
+                "Rich table sort key names must be unique"
+            }
+            require(sortKeys.all { sortKey -> columns.any { it.key == sortKey.name } }) {
+                "Every rich table sort key must match a column key"
+            }
+            require(pageSize > 0) { "A rich table page size must be greater than zero" }
+
+            return RichTableConfig(
+                caption = caption,
+                idOf = idSelector,
+                columns = columns,
+                dataProvider = provider,
+                sortKeys = sortKeys,
+                pageSize = pageSize,
+                idToString = idToString,
+                onEdit = onEdit,
+                onError = onError,
+                id = id,
+            )
+        }
+    }
+}
+
+class RichTableColumn<T> internal constructor(
+    val key: String,
+    val header: String,
+    val rowHeader: Boolean,
+    internal val renderCell: Container<HTMLDivElement>.(T, (T) -> Unit) -> Unit,
+    internal val renderEditor: (Container<HTMLDivElement>.(T, (T) -> Unit) -> Unit)? = null,
+)
+
+fun <T, V> richTableColumn(
+    property: KProperty1<T, V>,
+    header: String = property.name,
+    formatter: (V) -> String = { it.toString() },
+    rowHeader: Boolean = false,
+    renderer: (Container<HTMLDivElement>.(V) -> Unit)? = null,
+    editor: (Container<HTMLDivElement>.(T, (T) -> Unit) -> Unit)? = null,
+    edit: ((T, String) -> T?)? = null
+): RichTableColumn<T> {
+    val renderCell: Container<HTMLDivElement>.(T, (T) -> Unit) -> Unit = { item, _ ->
+        val value = property.get(item)
+        if (renderer == null) element.textContent = formatter(value)
+        else renderer.invoke(this, value)
+    }
+    val renderEditor = editor ?: edit?.let { editValue ->
+        val defaultEditor: Container<HTMLDivElement>.(T, (T) -> Unit) -> Unit = { item, onUpdate ->
+            textInput("") {
+                value = formatter(property.get(item))
+                element.setAttribute("aria-label", header)
+            }.onEvent {
+                change { event ->
+                    editValue(item, value)?.let { c ->
+                        onUpdate(c)
+                    }
+                }
+            }
+        }
+        defaultEditor
+    }
+    return RichTableColumn(property.name, header, rowHeader, renderCell, renderEditor)
+}
+
+fun <T> richTableColumn(
+    key: String,
+    header: String,
+    rowHeader: Boolean = false,
+    editor: (Container<HTMLDivElement>.(T, (T) -> Unit) -> Unit)? = null,
+    renderCell: Container<HTMLDivElement>.(T, (T) -> Unit) -> Unit
+): RichTableColumn<T> {
+    require(key.isNotBlank()) { "A rich table column key must not be blank" }
+    return RichTableColumn(key, header, rowHeader, renderCell, editor)
+}
+
+class RichTable<T, ID : Any>(
+    config: RichTableConfig<T, ID>,
+) : Container<HTMLDivElement>(Tag.Div, config.id) {
+    private val idOf = config.idOf
+    private val columns = config.columns
+    private val dataProvider = config.dataProvider
+    private val sortKeysByName = config.sortKeys.associateBy(SortKey::name)
+    private val idToString = config.idToString
+    private val onEdit = config.onEdit
+    private val onError = config.onError
+    private val headerCellsByKey = linkedMapOf<String, TableHeaderCell>()
+    private val sortButtonsByKey = linkedMapOf<String, Button>()
+    private var activeSortKey: SortKey? = null
+    private var activeSortDirection = SortDirection.ASCENDING
+    private var pageSizeValue = config.pageSize
+    private var totalItemsValue = 0
+    private var totalPagesValue = 1
+    private var pageRequestId = 0
+
+    val table: Table = add(Table()) {}
+    private val bodySection: TableBody
+    private val previousButton: Button
+    private val nextButton: Button
+    private val pageStatus: Span
+
+    var currentPage: Int = 1
+        private set
+
+    val pageSize: Int
+        get() = pageSizeValue
+
+    val totalPages: Int
+        get() = maxOf(1, totalPagesValue)
+
+    val totalItems: Int
+        get() = totalItemsValue
+
+    val currentSortKey: SortKey?
+        get() = activeSortKey
+
+    val currentSortDirection: SortDirection?
+        get() = activeSortKey?.let { activeSortDirection }
+
+    init {
+        require(config.caption.isNotBlank()) { "A rich table caption must not be blank" }
+        require(this.columns.isNotEmpty()) { "A rich table must have at least one column" }
+        require(this.columns.map(RichTableColumn<T>::key).distinct().size == this.columns.size) {
+            "Rich table column keys must be unique"
+        }
+        require(sortKeysByName.size == config.sortKeys.size) { "Rich table sort key names must be unique" }
+        require(sortKeysByName.keys.all { key -> this.columns.any { it.key == key } }) {
+            "Every rich table sort key must match a column key"
+        }
+        require(config.pageSize > 0) { "A rich table page size must be greater than zero" }
+
+        table.caption { element.textContent = config.caption }
+        val headerSection = table.header {}
+        bodySection = table.body {}
+        val headerRow = headerSection.row {}
+        this.columns.forEach { column ->
+            val sortKey = sortKeysByName[column.key]
+            headerRow.headerCell {
+                element.setAttribute("scope", "col")
+                element.setAttribute("data-column-key", column.key)
+                headerCellsByKey[column.key] = this
+                if (sortKey == null) {
+                    element.textContent = column.header
+                } else {
+                    val sortButton = button {
+                        element.setAttribute("type", "button")
+                        element.textContent = column.header
+                        onClick { sortBy(sortKey) }
+                    }
+                    sortButtonsByKey[column.key] = sortButton
+                }
+            }
+        }
+
+        val pagination = add(Container(Tag.Nav, "")) {}
+        pagination.element.setAttribute("aria-label", "Table pagination")
+        previousButton = pagination.button {
+            element.setAttribute("type", "button")
+            element.textContent = "Previous"
+            element.setAttribute("aria-label", "Previous page")
+            onClick { previousPage() }
+        }
+        pageStatus = pagination.span {
+            element.setAttribute("aria-live", "polite")
+        }
+        nextButton = pagination.button {
+            element.setAttribute("type", "button")
+            element.textContent = "Next"
+            element.setAttribute("aria-label", "Next page")
+            onClick { nextPage() }
+        }
+        render()
+    }
+
+    constructor(
+        caption: String,
+        idOf: (T) -> ID,
+        columns: List<RichTableColumn<T>>,
+        dataProvider: RichTableDataProvider<T>,
+        sortKeys: Set<SortKey> = emptySet(),
+        pageSize: Int = 25,
+        idToString: (ID) -> String = { it.toString() },
+        onEdit: suspend (T) -> Unit = {},
+        onError: (Exception) -> Unit = {},
+        id: String = "",
+    ) : this(RichTableConfig.Builder<T, ID>().apply {
+        this.caption = caption
+        this.idOf = idOf
+        this.columns = columns
+        this.dataProvider = dataProvider
+        this.sortKeys = sortKeys
+        this.pageSize = pageSize
+        this.idToString = idToString
+        this.onEdit = onEdit
+        this.onError = onError
+        this.id = id
+    }.build())
+
+    fun refresh(): RichTable<T, ID> {
+        requestCurrentPage()
+        return this
+    }
+
+    fun sortBy(key: SortKey): RichTable<T, ID> {
+        val sortKey = sortKeysByName[key.name]
+            ?: throw IllegalArgumentException("Unknown rich table sort key: ${key.name}")
+        if (activeSortKey == key) {
+            activeSortDirection = if (activeSortDirection == SortDirection.ASCENDING) {
+                SortDirection.DESCENDING
+            } else {
+                SortDirection.ASCENDING
+            }
+        } else {
+            activeSortKey = sortKey
+            activeSortDirection = SortDirection.ASCENDING
+        }
+        currentPage = 1
+        requestCurrentPage()
+        return this
+    }
+
+    fun sortBy(key: SortKey, direction: SortDirection): RichTable<T, ID> {
+        activeSortKey = sortKeysByName[key.name]
+            ?: throw IllegalArgumentException("Unknown rich table sort key: ${key.name}")
+        activeSortDirection = direction
+        currentPage = 1
+        requestCurrentPage()
+        return this
+    }
+
+    fun clearSort(): RichTable<T, ID> {
+        activeSortKey = null
+        currentPage = 1
+        requestCurrentPage()
+        return this
+    }
+
+    fun setPage(page: Int): RichTable<T, ID> {
+        require(page in 1..totalPages) { "Rich table page must be between 1 and $totalPages" }
+        currentPage = page
+        requestCurrentPage()
+        return this
+    }
+
+    fun setPageSize(size: Int): RichTable<T, ID> {
+        require(size > 0) { "A rich table page size must be greater than zero" }
+        pageSizeValue = size
+        currentPage = 1
+        requestCurrentPage()
+        return this
+    }
+
+    fun previousPage(): RichTable<T, ID> {
+        if (currentPage > 1) {
+            currentPage--
+            requestCurrentPage()
+        }
+        return this
+    }
+
+    fun nextPage(): RichTable<T, ID> {
+        if (currentPage < totalPages) {
+            currentPage++
+            requestCurrentPage()
+        }
+        return this
+    }
+
+    private fun requestCurrentPage() {
+        render()
+        val request = currentPageRequest()
+        val requestId = ++pageRequestId
+        launchEventHandler { fetchPage(request, requestId) }
+    }
+
+    private suspend fun reloadCurrentPage() {
+        val request = currentPageRequest()
+        val requestId = ++pageRequestId
+        fetchPage(request, requestId)
+    }
+
+    private fun currentPageRequest() = RichTablePageRequest(
+        pageIndex = currentPage - 1,
+        pageSize = pageSizeValue,
+        sortKey = activeSortKey,
+        sortDirection = activeSortDirection,
+    )
+
+    private suspend fun fetchPage(request: RichTablePageRequest, requestId: Int) {
+        try {
+            val page = dataProvider.getPage(request)
+            if (requestId == pageRequestId) displayPage(page)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (failure: Exception) {
+            if (requestId == pageRequestId) onError(failure)
+        }
+    }
+
+    private fun displayPage(page: RichTablePage<T>) {
+        require(page.pageIndex >= 0) { "Page index must not be negative" }
+        require(page.pageSize > 0) { "Page size must be greater than zero" }
+        require(page.totalItems >= 0) { "Total item count must not be negative" }
+        require(page.totalPages >= 0) { "Total page count must not be negative" }
+        require(page.items.size <= page.pageSize) { "A page cannot contain more rows than its page size" }
+
+        val rowIds = mutableSetOf<String>()
+        page.items.forEach { item ->
+            val rowId = idToString(idOf(item))
+            require(rowId.isNotBlank()) { "Rich table row IDs must not be blank" }
+            require(rowIds.add(rowId)) { "Rich table row IDs must have unique data-row-id values" }
+        }
+
+        if (page.totalPages > 0 && page.pageIndex >= page.totalPages) {
+            currentPage = page.totalPages
+            requestCurrentPage()
+            return
+        }
+
+        currentPage = page.pageIndex + 1
+        pageSizeValue = page.pageSize
+        totalItemsValue = page.totalItems
+        totalPagesValue = page.totalPages
+        bodySection.setText("")
+        page.items.forEach { item -> createRow(idOf(item), item) }
+        render()
+    }
+
+    private fun createRow(id: ID, item: T): TableRow {
+        val rowId = idToString(id)
+        val row = bodySection.row(rowId) {}
+        row.element.setAttribute("data-row-id", rowId)
+        renderItem(row, id, item)
+        return row
+    }
+
+    private fun renderItem(row: TableRow, id: ID, item: T) {
+        row.setText("")
+        columns.forEach { column ->
+            val renderCell: Container<HTMLTableCellElement>.() -> Unit = {
+                element.setAttribute("data-column-key", column.key)
+                val display = div {
+                    element.setAttribute("data-rich-table-view", "display")
+                    column.renderCell.invoke(this, item) { updated -> submitEdit(id, updated) }
+                }
+                column.renderEditor?.let { renderEditor ->
+                    val editor = div {
+                        element.setAttribute("data-rich-table-view", "editor")
+                        element.setAttribute("hidden", "")
+                        renderEditor.invoke(this, item) { updated -> submitEdit(id, updated) }
+                    }
+                    var longPressJob: Job? = null
+
+                    fun cancelLongPress() {
+                        longPressJob?.cancel()
+                        longPressJob = null
+                    }
+
+                    fun showEditor() {
+                        cancelLongPress()
+                        if (display.element.hasAttribute("hidden")) return
+                        display.element.setAttribute("hidden", "")
+                        editor.element.removeAttribute("hidden")
+                        element.setAttribute("data-editing", "true")
+                    }
+
+                    onEvent {
+                        doubleClick { showEditor() }
+                        pointerDown {
+                            cancelLongPress()
+                            val pressJob = currentCoroutineContext()[Job] ?: return@pointerDown
+                            longPressJob = pressJob
+                            try {
+                                delay(longPressDurationMillis)
+                                if (longPressJob === pressJob) {
+                                    longPressJob = null
+                                    showEditor()
+                                }
+                            } finally {
+                                if (longPressJob === pressJob) longPressJob = null
+                            }
+                        }
+                        pointerUp { cancelLongPress() }
+                        pointerCancel { cancelLongPress() }
+                        exit { cancelLongPress() }
+                    }
+                }
+            }
+            if (column.rowHeader) {
+                row.headerCell {
+                    element.setAttribute("scope", "row")
+                    renderCell()
+                }
+            } else {
+                row.cell { renderCell() }
+            }
+        }
+    }
+
+    private fun submitEdit(id: ID, updated: T) {
+        require(idOf(updated) == id) { "Editing a rich table row cannot change its ID" }
+        launchEventHandler {
+            pageRequestId++
+            try {
+                onEdit(updated)
+                reloadCurrentPage()
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (failure: Exception) {
+                onError(failure)
+            }
+        }
+    }
+
+    private fun render() {
+        headerCellsByKey.forEach { (key, headerCell) ->
+            val direction = if (activeSortKey?.name == key) activeSortDirection else null
+            if (key in sortKeysByName) {
+                if (direction == null) headerCell.element.removeAttribute("aria-sort")
+                else headerCell.element.setAttribute("aria-sort", direction.ariaSortValue)
+            }
+            sortButtonsByKey[key]?.let { button ->
+                val state = when (direction) {
+                    SortDirection.ASCENDING -> "currently ascending"
+                    SortDirection.DESCENDING -> "currently descending"
+                    null -> "not sorted"
+                }
+                button.element.setAttribute("aria-label", "Sort by ${headerCell.element.textContent}, $state")
+            }
+        }
+
+        pageStatus.element.textContent = "Page $currentPage of $totalPages ($totalItemsValue rows)"
+        if (currentPage == 1) previousButton.element.setAttribute("disabled", "")
+        else previousButton.element.removeAttribute("disabled")
+        if (currentPage == totalPages) nextButton.element.setAttribute("disabled", "")
+        else nextButton.element.removeAttribute("disabled")
+    }
+}
+
+private const val longPressDurationMillis = 500L
+
+fun <E : web.html.HTMLElement, T, ID : Any> Container<E>.richTable(
+    config: RichTableConfig<T, ID>,
+    init: RichTable<T, ID>.() -> Unit = {},
+): RichTable<T, ID> = add(RichTable(config), init)
+
+fun <E : web.html.HTMLElement, T, ID : Any> Container<E>.richTable(
+    caption: String,
+    idOf: (T) -> ID,
+    columns: List<RichTableColumn<T>>,
+    dataProvider: RichTableDataProvider<T>,
+    sortKeys: Set<SortKey> = emptySet(),
+    pageSize: Int = 25,
+    idToString: (ID) -> String = { it.toString() },
+    onEdit: suspend (T) -> Unit = {},
+    onError: (Exception) -> Unit = {},
+    id: String = "",
+    init: RichTable<T, ID>.() -> Unit = {},
+): RichTable<T, ID> = richTable(
+    RichTableConfig.Builder<T, ID>().apply {
+        this.caption = caption
+        this.idOf = idOf
+        this.columns = columns
+        this.dataProvider = dataProvider
+        this.sortKeys = sortKeys
+        this.pageSize = pageSize
+        this.idToString = idToString
+        this.onEdit = onEdit
+        this.onError = onError
+        this.id = id
+    }.build(),
+    init,
+)
+
+private val SortDirection.ariaSortValue: String
+    get() = when (this) {
+        SortDirection.ASCENDING -> "ascending"
+        SortDirection.DESCENDING -> "descending"
+    }
