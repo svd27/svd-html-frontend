@@ -130,6 +130,99 @@ open class Select(id: String = "") : Container<HTMLSelectElement>(Tag.Select, id
     override fun bindValue(values: Flow<String>) = bindValues(values) { value = it }
 }
 
+/**
+ * A select whose options and values are scoped to one enum type.
+ *
+ * Set [multiple] to use the native multi-select behavior and [selectedValues] to read or update the selected enum
+ * values. [typeValue] and [typedChangeFlow] remain convenient for single-selection use.
+ */
+class EnumSelect<E : Enum<E>> internal constructor(
+    id: String,
+    values: List<E>,
+    multiple: Boolean,
+    optionLabel: (E) -> String,
+    optionDisabled: (E) -> Boolean,
+) : Select(id), TypedContainer<HTMLSelectElement, E> {
+    private val optionsByValue = linkedMapOf<E, EnumSelectOption<E>>()
+
+    var multiple: Boolean = multiple
+        set(value) {
+            require(value || selectedValues.size <= 1) { "A single-select cannot keep multiple selected values" }
+            field = value
+            element.multiple = value
+        }
+
+    /** The enum values currently selected in this control. */
+    var selectedValues: Set<E>
+        get() = optionsByValue.filterValues { it.element.selected }.keys
+        set(values) {
+            require(values.all(optionsByValue::containsKey)) { "Selected values must have an option in this select" }
+            require(multiple || values.size <= 1) { "A single-select can have at most one selected value" }
+            optionsByValue.forEach { (value, option) -> option.element.selected = value in values }
+        }
+
+    init {
+        require(values.isNotEmpty()) { "An enum select must have at least one option" }
+        require(values.distinct().size == values.size) { "Enum select options must be unique" }
+        element.multiple = multiple
+        values.forEach { value ->
+            optionsByValue[value] = add(EnumSelectOption(value, optionLabel(value), optionDisabled(value))) {}
+        }
+    }
+
+    override fun convertTo(s: String): E? = optionsByValue.keys.firstOrNull { it.name == s }
+
+    override fun convert(t: E): String = t.name
+
+    override fun bindValue(values: Flow<E>) {
+        bindValues(values.map(::convert)) { value = it }
+    }
+
+    /** Emits the selected set whenever the user commits a selection change. */
+    fun selectedValuesChangesFlow(): Flow<Set<E>> = valueChangesFlow().map { selectedValues }
+
+    /** Binds a flow of selected enum sets to this control. */
+    fun bindSelectedValues(values: Flow<Set<E>>) = bindValues(values) { selectedValues = it }
+}
+
+private class EnumSelectOption<E : Enum<E>>(
+    value: E,
+    label: String,
+    disabled: Boolean,
+) : Container<web.html.HTMLOptionElement>(Tag.Option, "") {
+    init {
+        element.value = value.name
+        element.textContent = label
+        element.disabled = disabled
+    }
+}
+
+/** Creates an enum select with an option for each value in [values]. */
+fun <E : Enum<E>> Container<*>.enumSelect(
+    values: List<E>,
+    id: String = "",
+    multiple: Boolean = false,
+    optionLabel: (E) -> String = { it.name },
+    optionDisabled: (E) -> Boolean = { false },
+    init: EnumSelect<E>.() -> Unit = {},
+): EnumSelect<E> = add(EnumSelect(id, values, multiple, optionLabel, optionDisabled), init)
+
+/** Creates an enum select with an option for every value of [E]. */
+inline fun <reified E : Enum<E>> Container<*>.enumSelect(
+    id: String = "",
+    multiple: Boolean = false,
+    noinline optionLabel: (E) -> String = { it.name },
+    noinline optionDisabled: (E) -> Boolean = { false },
+    noinline init: EnumSelect<E>.() -> Unit = {},
+): EnumSelect<E> = enumSelect(
+    values = enumValues<E>().toList(),
+    id = id,
+    multiple = multiple,
+    optionLabel = optionLabel,
+    optionDisabled = optionDisabled,
+    init = init,
+)
+
 class TypedSelect<T: Any>(id: String = "", val convertFrom: (String) -> T?, val to: (T) -> String={it.toString()}) : Select(id), TypedContainer<HTMLSelectElement,T> {
     override fun convertTo(s: String): T? = convertFrom(s)
     override fun convert(t: T): String = to(t)

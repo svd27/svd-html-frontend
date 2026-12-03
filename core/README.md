@@ -85,6 +85,16 @@ form {
 
 Forms prevent default browser submission synchronously, check native and custom constraints, associate field errors accessibly, and show submission failures in the supplied error container. Submission is suspendable, duplicate submissions are ignored while one is active, and work is canceled when the form is disposed.
 
+Use `enumSelect` for options whose values are an enum; its DSL receiver and selected values retain the enum type. It supports both a single selection (`typeValue`) and native multi-selection (`selectedValues`), with optional labels and disabled values:
+
+```kotlin
+enumSelect<UserRole>(multiple = true, optionDisabled = { it == UserRole.USER }) {
+    selectedValues = user.roles
+}
+```
+
+`selectedValuesChangesFlow()` emits the selected enum set when the user commits a change. The caller remains responsible for persisting those values and enforcing any domain rules, such as a required baseline role.
+
 ## Provider-driven rich tables
 
 `RichTable` renders a semantic table with sortable headers, optional editable columns, and paged navigation. It keeps only the page returned by its `RichTableDataProvider`; it does not own or sort the collection. Paging and sorting are delegated to the provider, so a backend can execute the query. `SortKey` and `SortDirection` are serializable common types that a service contract can reuse.
