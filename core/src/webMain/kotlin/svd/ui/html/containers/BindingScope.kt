@@ -1,10 +1,11 @@
 package svd.ui.html.containers
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import svd.ui.html.nearestCoroutineScope
+import svd.ui.html.nearestCoroutineScopeOrNull
 
 interface BindingHandle {
     fun dispose()
@@ -130,9 +131,10 @@ internal class BindingScope(private val owner: Container<*>) {
     }
 
     private fun scope(): CoroutineScope = childScope ?: run {
-        val parent = owner.element.nearestCoroutineScope()
-        val job = SupervisorJob(parent.coroutineContext[Job])
-        CoroutineScope(parent.coroutineContext + job).also { childScope = it }
+        val parent = owner.element.nearestCoroutineScopeOrNull()
+        val job = SupervisorJob(parent?.coroutineContext?.get(Job))
+        val context = parent?.coroutineContext ?: Dispatchers.Default
+        CoroutineScope(context + job).also { childScope = it }
     }
 
     private data class Entry(

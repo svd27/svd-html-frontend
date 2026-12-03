@@ -106,7 +106,7 @@ class Form(id: String = "") : Container<HTMLFormElement>(svd.ui.html.Tag.Form, i
         validate: (value: String, values: Map<String, String>) -> String? = { _, _ -> null }
     ) where C : Container<T>, C : ValueContainer<T> {
         require(key.isNotBlank()) { "A form field key must not be blank" }
-        require(key !in fields) { "A form field with key '$key' is already registered" }
+        fields.remove(key)?.dispose()
 
         val field = FormField(key, control, error, validate)
         fields[key] = field

@@ -287,17 +287,32 @@ class BindingGuardTest : FunSpec({
         }
     }
 
-    test("direct listener installation inside a render pass throws") {
+    test("direct listener installation inside a render pass refreshes instead of stacking") {
         runTest {
             val root = Div()
             root.provideCoroutineScope(CoroutineScope(coroutineContext))
+            var first = 0
+            var second = 0
+            lateinit var field: Div
 
-            shouldThrow<IllegalStateException> {
-                root.renderBindingPass {
-                    root.div(id = "field") {}.addEventListener(clickEventType) {}
-                }
+            root.renderBindingPass {
+                field = root.div(id = "field") {}
+                field.addEventListener(clickEventType) { first++ }
             }
+            field.element.dispatchEvent(Event(clickEventType))
+            first shouldBe 1
+
+            root.renderBindingPass {
+                root.div(id = "field") {}
+                field.addEventListener(clickEventType) { second++ }
+            }
+            field.element.dispatchEvent(Event(clickEventType))
+            first shouldBe 1
+            second shouldBe 1
+
             root.dispose()
+            field.element.dispatchEvent(Event(clickEventType))
+            second shouldBe 1
         }
     }
 })

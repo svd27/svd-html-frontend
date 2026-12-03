@@ -197,7 +197,7 @@ form {
 }
 ```
 
-The form prevents the browser's default submission synchronously, validates native constraints on inputs, selects, and textareas plus custom validators, and shows field errors on blur or submit. Errors are associated with their controls using `aria-describedby` and `aria-invalid`; input changes clear stale field and submission errors. `submit` is a suspend callback returning `Result<T>`; failures are displayed in the supplied form-level container, while successes are passed to `onSuccess`. Thrown failures are also displayed, cancellation propagates, duplicate submissions are ignored while one is running, and removing a managed field unregisters it. Submission work is canceled when the form is disposed.
+The form prevents the browser's default submission synchronously, validates native constraints on inputs, selects, and textareas plus custom validators, and shows field errors on blur or submit. Errors are associated with their controls using `aria-describedby` and `aria-invalid`; input changes clear stale field and submission errors. `submit` is a suspend callback returning `Result<T>`; failures are displayed in the supplied form-level container, while successes are passed to `onSuccess`. Thrown failures are also displayed, cancellation propagates, duplicate submissions are ignored while one is running, re-registering a field key replaces the previous registration (so forms are safe inside re-running render blocks), and removing a managed field unregisters it. Submission work is canceled when the form is disposed.
 
 ### Core collection bindings
 
@@ -218,7 +218,7 @@ div {
 }
 ```
 
-The `select` extension is provided by `svd-html-ballast`; `bindItems` itself lives in `svd-html-core` and accepts any `Flow<Collection<T>>`. Keys must be unique within each emission. The binding is canceled with its parent container, and its anchored region keeps unrelated siblings and other collection bindings in place. The item render block runs for every retained item on each emission, so install listeners or other one-time setup outside it. Installing `bindItems` twice with the same flow on one container throws; do not call it from a re-running `bind` block (see the install-once rule above).
+The `select` extension is provided by `svd-html-ballast`; `bindItems` itself lives in `svd-html-core` and accepts any `Flow<Collection<T>>`. Keys must be unique within each emission. The binding is canceled with its parent container, and its anchored region keeps unrelated siblings and other collection bindings in place. The item render block runs for every retained item on each emission; event handlers and other reconciled bindings installed there are refreshed on each run, while non-reconciled one-time setup still belongs outside it. Installing `bindItems` twice with the same flow on one container throws; do not call it from a re-running `bind` block (see the install-once rule above).
 
 ### Core rich tables
 

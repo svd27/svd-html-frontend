@@ -226,16 +226,14 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
     }
 
     internal fun <E : Event> addEventListener(type: EventType<E>, listener: (E) -> Unit) {
-        check(activeBindingPassForDescendants() == null) {
-            "Event listeners must not be installed inside a bind or item render block; " +
-                "they would be registered again on every render. Install them in setup code."
-        }
-        val disposeListener = {
-            element.removeEventListener(type, listener)
-            Unit
-        }
-        if (registerEventDisposer(disposeListener) == null) return
-        element.addEventListener(type, listener)
+        registerBinding(
+            role = type,
+            create = { ElementListenerBinding(element, type, listener) },
+            refresh = { binding ->
+                @Suppress("UNCHECKED_CAST")
+                (binding as ElementListenerBinding<E>).listener = listener
+            }
+        )
     }
 
     internal fun addLifecycleDisposer(disposer: () -> Unit): (() -> Unit)? = registerEventDisposer(disposer)
@@ -329,6 +327,23 @@ private class ValueBindingHandle<T : HTMLElement, E>(
 
     override fun dispose() {
         job.cancel()
+    }
+}
+
+private class ElementListenerBinding<E : Event>(
+    private val element: HTMLElement,
+    private val type: EventType<E>,
+    listener: (E) -> Unit
+) : BindingHandle {
+    var listener: (E) -> Unit = listener
+    private val trampoline: (E) -> Unit = { event -> listener(event) }
+
+    init {
+        element.addEventListener(type, trampoline)
+    }
+
+    override fun dispose() {
+        element.removeEventListener(type, trampoline)
     }
 }
 

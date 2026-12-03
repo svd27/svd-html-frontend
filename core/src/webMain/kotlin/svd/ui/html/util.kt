@@ -29,7 +29,7 @@ internal fun HTMLElement.removeCoroutineScope() = scopesByElement.get(this)?.get
     scope.cancel()
 }
 
-internal fun HTMLElement.nearestCoroutineScope(): CoroutineScope {
+internal fun HTMLElement.nearestCoroutineScopeOrNull(): CoroutineScope? {
     var current: Node? = this
     while (current != null) {
         if (current is HTMLElement) {
@@ -37,8 +37,11 @@ internal fun HTMLElement.nearestCoroutineScope(): CoroutineScope {
         }
         current = current.parentNode
     }
-    error("No CoroutineScope found in this element's DOM ancestors")
+    return null
 }
+
+internal fun HTMLElement.nearestCoroutineScope(): CoroutineScope =
+    nearestCoroutineScopeOrNull() ?: error("No CoroutineScope found in this element's DOM ancestors")
 
 private const val HTMLId = "svdId"
 
