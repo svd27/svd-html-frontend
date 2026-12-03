@@ -8,6 +8,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
+import svd.ui.html.BoundCollection
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -24,7 +25,7 @@ class ValueContainerTest {
     fun valueChangesCaptureCommittedValuesWhenChangeEventsFire() = runTest {
         val input = TextInput()
         val values = mutableListOf<String>()
-        val collector = launch(start = CoroutineStart.UNDISPATCHED) {
+        val collector = launch(BoundCollection(), start = CoroutineStart.UNDISPATCHED) {
             input.valueChangesFlow().collect { values += it }
         }
         runCurrent()
@@ -55,7 +56,7 @@ class ValueContainerTest {
     fun cancellingValueChangesCollectionRemovesItsListener() = runTest {
         val input = TextInput()
         val values = mutableListOf<String>()
-        val collector = launch(start = CoroutineStart.UNDISPATCHED) {
+        val collector = launch(BoundCollection(), start = CoroutineStart.UNDISPATCHED) {
             input.valueChangesFlow().collect { values += it }
         }
         runCurrent()
@@ -75,7 +76,7 @@ class ValueContainerTest {
         val input = TextInput()
         val values = mutableListOf<String>()
         val collectionCompleted = CompletableDeferred<Unit>()
-        launch(start = CoroutineStart.UNDISPATCHED) {
+        launch(BoundCollection(), start = CoroutineStart.UNDISPATCHED) {
             input.valueChangesFlow().collect { values += it }
             collectionCompleted.complete(Unit)
         }

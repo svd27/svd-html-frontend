@@ -6,13 +6,17 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeSameInstanceAs
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import svd.ui.html.nearestCoroutineScope
 import web.events.Event
 import web.html.HTMLElement
 
@@ -284,6 +288,42 @@ class BindingGuardTest : FunSpec({
             button.element.dispatchEvent(Event(clickEventType))
             runCurrent()
             second shouldBe 1
+        }
+    }
+
+    test("collecting an event flow without an owning scope fails") {
+        runTest {
+            val root = Div()
+            root.provideCoroutineScope(CoroutineScope(coroutineContext))
+
+            val error = shouldThrow<IllegalStateException> {
+                root.clickedFlow().collect {}
+            }
+            error.message shouldContain "reconciled binding"
+            root.dispose()
+        }
+    }
+
+    test("collecting an event flow in a container-owned scope works and stops on cancellation") {
+        runTest {
+            val root = Div()
+            root.provideCoroutineScope(CoroutineScope(coroutineContext))
+            var clicks = 0
+
+            val job = root.element.nearestCoroutineScope().launch {
+                root.clickedFlow().collect { clicks++ }
+            }
+            runCurrent()
+            root.element.dispatchEvent(Event(clickEventType))
+            runCurrent()
+            clicks shouldBe 1
+
+            job.cancel()
+            runCurrent()
+            root.element.dispatchEvent(Event(clickEventType))
+            runCurrent()
+            clicks shouldBe 1
+            root.dispose()
         }
     }
 

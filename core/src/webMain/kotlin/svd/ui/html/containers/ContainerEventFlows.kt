@@ -6,6 +6,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import svd.ui.html.BoundCollection
 import web.events.Event
 import web.events.EventType
 import web.events.addEventListener
@@ -66,6 +67,10 @@ internal fun <T : HTMLElement, E : Event, U> Container<T>.containerMappedEventFl
     type: EventType<E>,
     transform: Container<T>.(E) -> U
 ): Flow<U> = callbackFlow {
+    check(coroutineContext[BoundCollection] != null) {
+        "Event flows must be collected through a reconciled binding such as bindValues or bindTo, " +
+            "or in a container-owned scope; this collector has no owner and would stack listeners on every collection."
+    }
     val listener: (E) -> Unit = listener@{ event ->
         if (trySend(transform(event)).isFailure) return@listener
     }

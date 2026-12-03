@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import svd.ui.html.BoundCollection
 import svd.ui.html.nearestCoroutineScopeOrNull
 
 interface BindingHandle {
@@ -134,7 +135,7 @@ internal class BindingScope(private val owner: Container<*>) {
         val parent = owner.element.nearestCoroutineScopeOrNull()
         val job = SupervisorJob(parent?.coroutineContext?.get(Job))
         val context = parent?.coroutineContext ?: Dispatchers.Default
-        CoroutineScope(context + job).also { childScope = it }
+        CoroutineScope(context + job + BoundCollection()).also { childScope = it }
     }
 
     private data class Entry(

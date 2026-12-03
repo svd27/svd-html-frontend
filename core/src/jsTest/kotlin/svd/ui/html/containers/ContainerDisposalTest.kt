@@ -10,6 +10,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import svd.ui.html.BoundCollection
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -33,7 +34,7 @@ class ContainerDisposalTest {
         val parentJob = parent.element.nearestCoroutineScope().coroutineContext[Job]!!
         val child = parent.div {}
         var receivedEvents = 0
-        val events = launch {
+        val events = launch(BoundCollection()) {
             child.clickedFlow().collect { receivedEvents++ }
         }
         val bindingStopped = CompletableDeferred<Unit>()

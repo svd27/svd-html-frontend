@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import svd.ui.html.BoundCollection
 import web.events.Event
 import web.events.EventType
 import kotlin.time.Duration.Companion.milliseconds
@@ -157,7 +158,7 @@ class TableTest {
         assertEquals("Ada Lovelace", inputs.getValue(1).element.getAttribute("data-bound-value"))
 
         var clickCount = 0
-        val clickJob = launch {
+        val clickJob = launch(BoundCollection()) {
             inputs.getValue(1).clickedFlow().collect { clickCount++ }
         }
         runCurrent()

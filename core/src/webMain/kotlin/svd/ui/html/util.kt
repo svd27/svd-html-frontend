@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlin.coroutines.CoroutineContext
 import kotlin.js.JsReference
 import kotlin.js.toJsReference
 import web.dom.Node
@@ -14,7 +15,17 @@ import web.html.HTMLElement
 
 private fun CoroutineScope.createComponentScope(): CoroutineScope {
     val parentJob = coroutineContext[Job]
-    return CoroutineScope(coroutineContext + SupervisorJob(parentJob))
+    return CoroutineScope(coroutineContext + SupervisorJob(parentJob) + BoundCollection())
+}
+
+/**
+ * Marks a coroutine context as owning event-flow collections: binding scopes and container
+ * component scopes carry it, and the flow-style event APIs reject collectors without it.
+ */
+internal class BoundCollection : CoroutineContext.Element {
+    companion object Key : CoroutineContext.Key<BoundCollection>
+    override val key: CoroutineContext.Key<BoundCollection>
+        get() = Key
 }
 
 private val scopesByElement = WeakMap<HTMLElement, JsReference<CoroutineScope>>()
