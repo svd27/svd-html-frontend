@@ -247,6 +247,43 @@ class FormTest {
         form.dispose()
         runCurrent()
     }
+
+    @Test
+    fun submitHandlerSurvivesReRegistrationAcrossRenderPasses() = runTest {
+        val root = Div()
+        root.provideCoroutineScope(this)
+        var submissions = 0
+        lateinit var form: Form
+
+        fun render() = root.renderBindingPass {
+            form = root.form {
+                val input = textInput {}
+                val fieldError = div {}
+                val formError = div {}
+                field("name", input, fieldError)
+                onSubmit(
+                    error = formError,
+                    submit = { submissions++; Result.success(Unit) },
+                    onSuccess = {}
+                )
+            }
+        }
+
+        render()
+        awaitBrowserEventLoop()
+        assertFalse(form.element.dispatchEvent(submitEvent()))
+        runCurrent()
+        assertEquals(1, submissions)
+
+        render()
+        awaitBrowserEventLoop()
+        assertFalse(form.element.dispatchEvent(submitEvent()))
+        runCurrent()
+        assertEquals(2, submissions)
+
+        root.dispose()
+        runCurrent()
+    }
 }
 
 private fun submitEvent(): Event = js("new Event('submit', { cancelable: true })")

@@ -87,7 +87,6 @@ private var nextFormErrorId = 0
 
 class Form(id: String = "") : Container<HTMLFormElement>(svd.ui.html.Tag.Form, id) {
     private val fields = linkedMapOf<String, RegisteredField>()
-    private var submitHandlerInstalled = false
     private var isSubmitting = false
     private var submitAction: (suspend () -> Result<Any?>)? = null
     private var successAction: ((Any?) -> Unit)? = null
@@ -138,14 +137,11 @@ class Form(id: String = "") : Container<HTMLFormElement>(svd.ui.html.Tag.Form, i
         successAction = onSuccess as (Any?) -> Unit
         formErrorContainer = error
 
-        if (!submitHandlerInstalled) {
-            submitHandlerInstalled = true
-            addEventListener(submitEventType) {
-                it.preventDefault()
-                if (isSubmitting || !validateFields()) return@addEventListener
-                clearSubmissionError()
-                runSubmission()
-            }
+        addEventListener(submitEventType) {
+            it.preventDefault()
+            if (isSubmitting || !validateFields()) return@addEventListener
+            clearSubmissionError()
+            runSubmission()
         }
     }
 
