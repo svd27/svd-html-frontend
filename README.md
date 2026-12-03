@@ -52,7 +52,7 @@ without canceling the shared parent scope or ViewModel. Text inputs and textarea
 changes arrive; after a committed change finishes processing, the binding reapplies the latest state. Replacing the
 ViewModel cancels the old subscription, though an input already accepted by the old ViewModel may still be processed.
 
-Event handlers use the same reconciliation. `onEvent { click { ... } }` — and its convenience alias `onClick(handler)` — installs one handler per event type per control; inside `bind` and `bindItems` render blocks each re-render replaces the handler instead of stacking another listener, so handlers are safe on dynamically rendered controls. The flow-style event APIs (`clickedFlow`, `changedFlow`, ...) remain cold flows for setup-level composition outside render blocks.
+Event handlers use the same reconciliation. `onEvent { click { ... } }` — and its convenience alias `onClick(handler)` — installs one handler per event type per control; inside `bind` and `bindItems` render blocks each re-render replaces the handler instead of stacking another listener, so handlers are safe on dynamically rendered controls. The flow-style event APIs (`clickedFlow`, `changedFlow`, ...) remain cold flows: each collector installs its own DOM listener, removed when collection stops. Creating them anywhere is harmless, and collecting one through a reconciled binding such as `bindValues` or `bindTo` is safe inside render blocks too; only ad-hoc collection without a reconciled owner would stack listeners on every render.
 
 ### Core navigation
 
