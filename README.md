@@ -159,6 +159,22 @@ Theme.mode = ThemeMode.SYSTEM
 
 Use the ordinary `select` and `onEvent { change { ... } }` APIs to expose these modes in an application selector. For example, option values can use `ThemeMode.value`, and `ThemeMode.fromValue(select.value)` maps a selection back to a mode. The framework does not inject a selector or persist the user's choice; applications can choose their own control and persistence policy.
 
+### Core dialogs
+
+`dialog` creates a managed native `<dialog>`. Use `show()` for a non-modal dialog, or `showModal()` to put it in the browser's modal top layer; `close(returnValue)` closes it and optionally provides a result string:
+
+```kotlin
+val confirmation = root.dialog("confirmation") {
+    h2 { +"Delete this item?" }
+    p { +"This action cannot be undone." }
+}
+
+confirmation.showModal()
+confirmation.close("confirmed")
+```
+
+The dialog starts closed, and its content participates in the normal managed-container lifecycle. The browser handles native dialog behavior such as modal focus management and Escape-key dismissal.
+
 ### Core forms
 
 The core module provides a Ballast- and transport-independent form container. Register value controls with a stable key and an error container; custom validators receive the current field value and a map of all registered values, which supports cross-field checks:
