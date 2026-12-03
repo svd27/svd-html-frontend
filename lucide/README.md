@@ -1,0 +1,22 @@
+# svd-html-lucide
+
+`svd-html-lucide` is an optional collection of static Lucide SVG icon definitions for Kotlin/JS and Kotlin/Wasm browser applications. It depends on `svd-html-core` and wraps each inline SVG in a managed core `Span`; the SVG descendants themselves are literal markup, not managed containers.
+
+No JavaScript loader, network request, stylesheet, or application startup initialization is required. Add the module only if the application uses its icons. The upstream Lucide license is included in [`LICENSE`](LICENSE).
+
+## Usage
+
+Import `svd.ui.html.lucide.*` and call `lucideIcon` from a container:
+
+```kotlin
+div {
+    lucideIcon(LucideIcons.Search, size = 20, className = "toolbar-icon")
+    lucideIcon(LucideIcons.X, label = "Close")
+}
+```
+
+The `size` and `strokeWidth` arguments set the SVG dimensions and stroke width. The optional `className` is applied to the `<svg>` so CSS can adjust its dimensions or appearance; the stroke uses `currentColor`. Icons are decorative and hidden from assistive technology by default. Supply a nonblank `label` to expose the SVG as a named image. The size and stroke width must be positive.
+
+The current initial icon selection, based on Lucide `1.86.0`, is `Search`, `Menu`, `X`, `ArrowUpDown`, `ArrowUp`, `ArrowDown`, `Monitor`, `Sun`, and `Moon`.
+
+For a `RichTable`, the arrow icons can be supplied to `sortIconRenderer` for unsorted, ascending, and descending states. The paging renderer can likewise use an icon for previous and next links. See the [core guide](../core/README.md#provider-driven-rich-tables) for the provider API and stylesheet details.

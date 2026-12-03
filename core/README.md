@@ -1,0 +1,122 @@
+# svd-html-core
+
+`svd-html-core` is the state-management-independent foundation of SVD HTML. It provides typed HTML containers and DSL builders, managed child lifecycles and rendering, DOM event APIs, Flow-based bindings, and reusable browser components. It does not depend on Ballast or on an icon library.
+
+The module has JVM, JS, and Wasm targets. Browser DOM and container APIs are available to the JS and Wasm browser applications; common types such as `SortKey` can also be shared by service contracts. Container extensions such as `addClass`, `className`, and `clickedFlow` are in `svd.ui.html.containers` and may need explicit imports outside that package.
+
+## Rendering and lifecycle
+
+Managed children created during a render pass are reconciled with the previous pass. Unkeyed children match by call position; children whose presence or order can change should receive a stable managed key, for example `div(id = "profile")`. These managed keys are local to the parent and are distinct from an HTML `id` attribute. Children omitted in a later pass are removed and disposed, while retained children are reused.
+
+`bindValues` and related Flow bindings are lifecycle-bound to their container. Reinstalling a binding with the same role refreshes its applier rather than adding a second collector. Event handlers declared through `onEvent { ... }` or `onClick` are reconciled during renders, so rerendering a control refreshes its handler instead of stacking listeners. Flow-style event APIs such as `clickedFlow()` are cold flows; each collector adds a DOM listener that is removed when collection stops.
+
+`bindItems` renders a `Flow<Collection<T>>` into a managed region. It reuses item containers by unique key, updates and reorders retained rows, and disposes rows whose keys disappear. Install a collection binding once on a container, outside a render block that may run repeatedly; re-installing it is rejected. Its item render block can be rerun for retained items, so use the reconciled APIs there for handlers and value bindings.
+
+## Navigation
+
+`Navigation` renders a labeled `<nav>` landmark with ordinary links. Its `select` method updates `aria-current="page"`; `onNavigate` receives the original DOM event synchronously, allowing client-side routing to prevent native navigation:
+
+```kotlin
+val nav = navigation(
+    ariaLabel = "Primary",
+    items = listOf(
+        NavigationItem("home", "Home", "#home"),
+        NavigationItem("settings", "Settings", "#settings"),
+    ),
+    selectedKey = "home",
+    onNavigate = { key, event ->
+        event.preventDefault()
+        showScreen(key)
+    },
+)
+```
+
+Use `NavigationGroup` for separate lists inside one navigation component. Groups can have their own CSS class and optional non-link content in a list item, for example a theme control alongside page links. Core navigation has no dependency on a ViewModel; the optional Ballast adapter is described in the [Ballast guide](../ballast/README.md).
+
+## Layouts and themes
+
+`AppLayout` provides a page root with header, start/end aside, main, and footer regions. `BorderLayout` provides an article with header, start/end aside, center section, and footer. The optional `svd-layout.css` stylesheet supplies a responsive CSS Grid layout. It is not injected automatically: serve and link it from the host page. Keep region builder order aligned with reading and keyboard order, and provide accessible names for complementary asides.
+
+`Theme.mode` controls the document root theme. It defaults to `ThemeMode.SYSTEM`; `LIGHT` and `DARK` set the root `data-theme` and update `color-scheme` for stylesheets that use those conventions:
+
+```kotlin
+Theme.mode = ThemeMode.DARK
+Theme.mode = ThemeMode.LIGHT
+Theme.mode = ThemeMode.SYSTEM
+```
+
+Core does not create a selector or persist the selection. Applications choose the control and persistence policy. Link the CSS frameworks and application stylesheets from the host page as usual.
+
+## Dialogs and forms
+
+`dialog` creates a managed native `<dialog>`. `show()` opens it non-modally, `showModal()` uses the browser's modal top layer, and `close(returnValue)` closes it with an optional result:
+
+```kotlin
+val confirmation = root.dialog("confirmation") {
+    h2 { +"Delete this item?" }
+    p { +"This action cannot be undone." }
+}
+
+confirmation.showModal()
+confirmation.close("confirmed")
+```
+
+Dialogs start closed and their contents follow the managed-container lifecycle; the browser provides native focus handling and Escape-key behavior.
+
+Core forms are independent of Ballast and transport. Register controls with a stable field key, an error container, and an optional validator; validators receive the current field value and all registered values:
+
+```kotlin
+form {
+    val formError = div {}
+    val email = textInput { element.required = true }
+    val emailError = div {}
+
+    field("email", email, emailError) { value, _ ->
+        if ('@' !in value) "Enter a valid email address." else null
+    }
+
+    onSubmit(
+        error = formError,
+        submit = { profileService.save(email.value) },
+        onSuccess = { profile -> showProfile(profile) },
+    )
+}
+```
+
+Forms prevent default browser submission synchronously, check native and custom constraints, associate field errors accessibly, and show submission failures in the supplied error container. Submission is suspendable, duplicate submissions are ignored while one is active, and work is canceled when the form is disposed.
+
+## Provider-driven rich tables
+
+`RichTable` renders a semantic table with sortable headers, optional editable columns, and paged navigation. It keeps only the page returned by its `RichTableDataProvider`; it does not own or sort the collection. Paging and sorting are delegated to the provider, so a backend can execute the query. `SortKey` and `SortDirection` are serializable common types that a service contract can reuse.
+
+```kotlin
+@Serializable
+data class Person(val id: Int, val name: String, val age: Int)
+
+val peopleTableConfig = RichTableConfig.Builder<Person, Int>().apply {
+    caption = "People"
+    idOf = Person::id
+    columns = listOf(
+        richTableColumn(
+            Person::name,
+            rowHeader = true,
+            edit = { person, name -> person.copy(name = name) },
+        ),
+        richTableColumn(Person::age),
+    )
+    dataProvider = RichTableDataProvider { request -> peopleRepository.getPage(request) }
+    sortKeys = setOf(SortKey("name"), SortKey("age"))
+    pageSize = 20
+    onEdit = { person -> peopleRepository.update(person) }
+}.build()
+
+richTable(peopleTableConfig) {
+    refresh()
+}
+```
+
+Provider page indexes are zero-based; the visible page number is one-based. Editable property columns enter edit mode on double-click or a 500 ms long press, then use a text input by default. Supply a custom `renderer` or `editor` when needed. After `onEdit` completes, the table requests the current page again. Custom sort and paging icons can be supplied with `sortIconRenderer` and `pageIconRenderer`; the optional `svd-html-lucide` module is one possible icon source.
+
+The optional `richtable.css` provides table, sorting, editing, and paging styles. Link it from the host page; it is not injected automatically. It uses Pico theme tokens when available and system colors otherwise, and exposes `--svd-rich-table-*` custom properties for application overrides.
+
+The event DSL includes `doubleClick`, `pointerDown`, `pointerUp`, and `pointerCancel` handlers. The `Tag` API and generic `tag(Tag.X)` builder are available for HTML elements without a dedicated convenience function.

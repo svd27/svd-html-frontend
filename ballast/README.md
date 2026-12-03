@@ -1,0 +1,94 @@
+# svd-html-ballast
+
+`svd-html-ballast` is an optional adapter between SVD HTML containers and Copperleaf Ballast ViewModels. It re-exports `svd-html-core` and Ballast Core/ViewModel dependencies for convenient integration. Use it when the application uses Ballast; the core module remains usable without it.
+
+The module has JVM, JS, and Wasm targets. Its ViewModel/container integration is intended for browser applications on JS and Wasm. Ballast bindings do not own or cancel the ViewModel: they observe its state while the bound container exists, and their collectors are canceled when the container is disposed.
+
+## Observe state and bind controls
+
+`bind` renders a container from ViewModel state. `bindTo` synchronizes a value control with a selected state value and maps committed edits to ViewModel inputs:
+
+```kotlin
+div {
+    bind(viewModel) { state ->
+        +state.title
+    }
+
+    textInput {
+        bindTo(
+            viewModel = viewModel,
+            value = { state -> state.name },
+            onChange = { name -> ProfileInputs.NameChanged(name) },
+        )
+    }
+}
+```
+
+State bindings emit the current state by default. Pass `emitInitialState = false` to `bind`, `bindTo`, or `select` to skip the initial emission. Collection starts asynchronously for container bindings, so the initial value is the state available when collection begins.
+
+For value controls, committed changes are sent to the ViewModel in order. The selected ViewModel state remains authoritative and updates the control when the selected value changes. Text inputs and textareas preserve uncommitted edits while state emissions arrive; after a committed input is processed, the latest state is applied. These bindings do not take ownership of the ViewModel or of a parent coroutine scope.
+
+## Reusable state fields
+
+Implement `StateWrapper` to declare state selectors and input mappings once and reuse them across controls:
+
+```kotlin
+class ProfileFields(
+    override val viewModel: ProfileViewModel,
+) : StateWrapper<ProfileInputs, ProfileEvents, ProfileState> {
+    val name = field(
+        value = { state -> state.name },
+        onChange = { name -> ProfileInputs.NameChanged(name) },
+    )
+}
+
+textInput { bindTo(profileFields.name) }
+```
+
+A field holds its ViewModel and mapping functions, not a separate state copy. Each container binding follows that container's lifecycle. Field bindings also emit the initial state by default and accept `emitInitialState = false` when only later updates are wanted.
+
+## Rendering, keys, and events
+
+Within `bind` and `bindItems` render boundaries, state-based `bindTo` is reconciled by control identity and binding role. Re-rendering a retained control refreshes its selectors and input mapping rather than adding duplicate collectors. Use stable managed keys for controls that need to retain identity; removing a control, item, or render boundary disposes its own bindings without canceling the shared ViewModel.
+
+Event handlers registered through `onEvent { ... }` or `onClick` are reconciled in render blocks: each pass refreshes the handler instead of stacking another listener. Flow-style event APIs such as `clickedFlow()` and `changedFlow()` remain cold; each collector owns a DOM listener until collection stops. If collecting those flows in a rerendered block, use a reconciled container binding rather than launching a new unmanaged collector on every render.
+
+For values driven by one-shot Ballast events, forward the relevant events from the application's configured `EventHandler` and use the event-aware `bindTo` overload:
+
+```kotlin
+textInput {
+    bindTo(
+        viewModel = viewModel,
+        events = forwardedEvents,
+        input = { name -> ProfileInputs.NameChanged(name) },
+        valueFromEvent = { event ->
+            when (event) {
+                is ProfileEvents.NameChanged -> event.name
+                else -> null
+            }
+        },
+    )
+}
+```
+
+Every DOM input change is sent to the ViewModel. A non-null value from `valueFromEvent` updates the control without sending another input; `null` ignores unrelated events. Ballast does not expose a general event flow from its ViewModel, so the application is responsible for forwarding the events it wants to reflect into `forwardedEvents`.
+
+## Bind navigation
+
+Core's `Navigation` component works without a state manager. This module adds `Navigation.bindTo` to synchronize its selected link with a ViewModel selector and convert navigation to a ViewModel input:
+
+```kotlin
+val nav = navigation(
+    ariaLabel = "Primary",
+    items = listOf(NavigationItem("home", "Home", "#home")),
+    selectedKey = "home",
+)
+
+nav.bindTo(
+    viewModel = viewModel,
+    selectedKey = { state -> state.screen },
+    input = { screen -> AppInputs.ChangeScreen(screen) },
+)
+```
+
+The adapter prevents the link's default navigation and updates selection from ViewModel state. For ordinary links that should follow their `href`, use core navigation directly without this adapter. See the [core guide](../core/README.md) for the rest of the navigation API and component lifecycle.
