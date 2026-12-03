@@ -5,6 +5,7 @@
     --svd-rich-table-border: var(--pico-muted-border-color, color-mix(in srgb, var(--svd-rich-table-color) 25%, transparent));
     --svd-rich-table-header-background: var(--pico-card-sectioning-background-color, color-mix(in srgb, var(--svd-rich-table-color) 7%, var(--svd-rich-table-background)));
     --svd-rich-table-hover-background: var(--pico-card-background-color, color-mix(in srgb, var(--svd-rich-table-color) 4%, var(--svd-rich-table-background)));
+    --svd-rich-table-selected-background: color-mix(in srgb, var(--svd-rich-table-accent) 16%, var(--svd-rich-table-background));
     --svd-rich-table-muted: var(--pico-muted-color, GrayText);
 
     color: var(--svd-rich-table-color);
@@ -46,6 +47,32 @@
 
 .svd-rich-table__table tbody tr:hover {
     background: var(--svd-rich-table-hover-background);
+}
+
+.svd-rich-table__table tbody tr[aria-selected="true"] > th,
+.svd-rich-table__table tbody tr[aria-selected="true"] > td {
+    background-color: var(--svd-rich-table-selected-background);
+}
+
+.svd-rich-table [data-select-row] {
+    appearance: none;
+    padding: 0;
+    border: 0;
+    border-radius: 0.2rem;
+    background: transparent;
+    box-shadow: none;
+    color: inherit;
+    font: inherit;
+    line-height: inherit;
+    text-align: inherit;
+    text-decoration: none;
+    transition: none;
+    cursor: pointer;
+}
+
+.svd-rich-table [data-select-row]:focus-visible {
+    outline: 2px solid var(--svd-rich-table-accent);
+    outline-offset: 2px;
 }
 
 .svd-rich-table [data-sort-control-for] {

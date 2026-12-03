@@ -97,7 +97,7 @@ enumSelect<UserRole>(multiple = true, optionDisabled = { it == UserRole.USER }) 
 
 ## Provider-driven rich tables
 
-`RichTable` renders a semantic table with sortable headers, optional editable columns, and paged navigation. It keeps only the page returned by its `RichTableDataProvider`; it does not own or sort the collection. Paging and sorting are delegated to the provider, so a backend can execute the query. `SortKey` and `SortDirection` are serializable common types that a service contract can reuse.
+`RichTable` renders a semantic table with sortable headers, optional editable columns, optional row selection, and paged navigation. It keeps only the page returned by its `RichTableDataProvider`; it does not own or sort the collection. Paging and sorting are delegated to the provider, so a backend can execute the query. `SortKey` and `SortDirection` are serializable common types that a service contract can reuse.
 
 ```kotlin
 @Serializable
@@ -107,17 +107,14 @@ val peopleTableConfig = RichTableConfig.Builder<Person, Int>().apply {
     caption = "People"
     idOf = Person::id
     columns = listOf(
-        richTableColumn(
-            Person::name,
-            rowHeader = true,
-            edit = { person, name -> person.copy(name = name) },
-        ),
-        richTableColumn(Person::age),
+        richTableColumn(Person::name, rowHeader = true, selectable = true),
+        richTableColumn(Person::age, edit = { person, age -> age.toIntOrNull()?.let { person.copy(age = it) } }),
     )
     dataProvider = RichTableDataProvider { request -> peopleRepository.getPage(request) }
     sortKeys = setOf(SortKey("name"), SortKey("age"))
     pageSize = 20
     onEdit = { person -> peopleRepository.update(person) }
+    onSelectionChange = { selectedPerson -> showDetails(selectedPerson) }
 }.build()
 
 richTable(peopleTableConfig) {
@@ -125,7 +122,9 @@ richTable(peopleTableConfig) {
 }
 ```
 
-Provider page indexes are zero-based; the visible page number is one-based. Editable property columns enter edit mode on double-click or a 500 ms long press, then use a text input by default. Supply a custom `renderer` or `editor` when needed. After `onEdit` completes, the table requests the current page again. Custom sort and paging icons can be supplied with `sortIconRenderer` and `pageIconRenderer`; the optional `svd-html-lucide` module is one possible icon source.
+Provider page indexes are zero-based; the visible page number is one-based. Mark at most one non-editable column `selectable = true` to make its cell content keyboard- and pointer-selectable. `onSelectionChange` receives the selected row or `null` when it is cleared, while the row exposes `aria-selected` for styling. Editable property columns enter edit mode on double-click or a 500 ms long press, then use a text input by default. Supply a custom `renderer` or `editor` when needed. Inline edits call `onEdit` and then request the current page again. Call the suspendable `updateRow(item)` for programmatic edits, such as a selected-row detail form: it uses the same `onEdit` persistence callback and rerenders only the matching row if it is visible, without fetching a page. It still invokes `onEdit` when the item is on another page. Custom sort and paging icons can be supplied with `sortIconRenderer` and `pageIconRenderer`; the optional `svd-html-lucide` module is one possible icon source.
+
+Use the typed `checkbox` builder for controls that expose a Boolean `checked` property. It can be combined with `form.onSubmit` to submit role or preference selections.
 
 The optional `richtable.css` provides table, sorting, editing, and paging styles. Link it from the host page; it is not injected automatically. It uses Pico theme tokens when available and system colors otherwise, and exposes `--svd-rich-table-*` custom properties for application overrides.
 

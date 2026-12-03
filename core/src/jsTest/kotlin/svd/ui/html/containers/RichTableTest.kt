@@ -45,6 +45,85 @@ class RichTableTest : FunSpec({
         builder.build().caption shouldBe "People"
     }
 
+    test("selectable column publishes the selected row and marks it accessibly") {
+        runTest {
+            val people = listOf(Person(1, "Ada", 36), Person(2, "Grace", 85))
+            val selections = mutableListOf<Int?>()
+            val table = Div().richTable(
+                caption = "People",
+                idOf = Person::id,
+                columns = listOf(
+                    richTableColumn(key = "name", header = "Name", selectable = true) { person, _ ->
+                        element.textContent = person.name
+                    },
+                ),
+                dataProvider = RichTableDataProvider {
+                    RichTablePage(people, pageIndex = 0, pageSize = 2, totalItems = 2, totalPages = 1)
+                },
+                onSelectionChange = { selections += it?.id },
+            )
+            table.provideCoroutineScope(this)
+            table.refresh()
+            runCurrent()
+
+            val firstRow = table.table.element.querySelector("tbody tr[data-row-id='1']")
+                ?.unsafeCast<HTMLElement>() ?: error("First row was not rendered")
+            val firstSelector = firstRow.querySelector("[data-select-row]")
+                ?.unsafeCast<HTMLElement>() ?: error("Selectable cell was not rendered")
+            firstSelector.getAttribute("role") shouldBe "button"
+            firstSelector.getAttribute("tabindex") shouldBe "0"
+            firstSelector.getAttribute("aria-pressed") shouldBe "false"
+
+            firstSelector.dispatchDomEvent("click")
+            table.selectedItem shouldBe people.first()
+            firstRow.getAttribute("aria-selected") shouldBe "true"
+            firstSelector.getAttribute("aria-pressed") shouldBe "true"
+            selections shouldContainExactly listOf(1)
+
+            firstSelector.dispatchDomEvent("click")
+            table.selectedItem shouldBe null
+            firstRow.getAttribute("aria-selected") shouldBe "false"
+            selections shouldContainExactly listOf(1, null)
+
+            table.dispose()
+        }
+    }
+
+    test("selectable columns cannot also be editable or duplicated") {
+        shouldThrow<IllegalArgumentException> {
+            richTableColumn(Person::name, selectable = true, edit = { person, name -> person.copy(name = name) })
+        }
+
+        val builder = RichTableConfig.Builder<Person, Int>().apply {
+            caption = "People"
+            idOf = Person::id
+            columns = listOf(
+                richTableColumn(Person::name, selectable = true),
+                richTableColumn(Person::age, selectable = true),
+            )
+            dataProvider = RichTableDataProvider {
+                RichTablePage(emptyList(), pageIndex = 0, pageSize = 25, totalItems = 0, totalPages = 0)
+            }
+        }
+
+        shouldThrow<IllegalArgumentException> { builder.build() }
+    }
+
+    test("checkbox exposes a typed checked value") {
+        val checkbox = Div().checkbox("role-checkbox") {
+            checked = true
+            element.disabled = true
+        }
+
+        checkbox.element.type shouldBe "checkbox"
+        checkbox.checked shouldBe true
+        checkbox.element.disabled shouldBe true
+
+        checkbox.checked = false
+        checkbox.element.checked shouldBe false
+        checkbox.dispose()
+    }
+
     test("sort icon renderer receives the current sortable-header direction") {
         runTest {
             val table = Div().richTable(
@@ -283,6 +362,47 @@ class RichTableTest : FunSpec({
             operations shouldContainExactly listOf("get", "update", "get")
             table.element.innerHTML.toString() shouldContain "Ada Lovelace"
             table.totalItems shouldBe 1
+            table.dispose()
+        }
+    }
+
+    test("updateRow persists visible and off-page items without reloading the current page") {
+        runTest {
+            val storedPeople = mutableMapOf(
+                1 to Person(1, "Ada", 36),
+                2 to Person(2, "Grace", 85),
+            )
+            val pageRequests = mutableListOf<RichTablePageRequest>()
+            val updatedIds = mutableListOf<Int>()
+            val table = RichTable(
+                caption = "People",
+                idOf = Person::id,
+                columns = listOf(richTableColumn(Person::name, rowHeader = true)),
+                dataProvider = RichTableDataProvider { request ->
+                    pageRequests += request
+                    val item = storedPeople.getValue(request.pageIndex + 1)
+                    RichTablePage(listOf(item), request.pageIndex, 1, 2, 2)
+                },
+                pageSize = 1,
+                onEdit = { updated ->
+                    updatedIds += updated.id
+                    storedPeople[updated.id] = updated
+                },
+            )
+            table.provideCoroutineScope(this)
+
+            table.refresh()
+            runCurrent()
+            table.nextPage()
+            runCurrent()
+
+            table.updateRow(Person(2, "Grace Hopper", 85))
+            table.updateRow(Person(1, "Ada Lovelace", 36))
+
+            updatedIds shouldContainExactly listOf(2, 1)
+            pageRequests.map(RichTablePageRequest::pageIndex) shouldContainExactly listOf(0, 1)
+            table.table.element.querySelector("tbody [data-row-id='2']")?.textContent shouldBe "Grace Hopper"
+
             table.dispose()
         }
     }

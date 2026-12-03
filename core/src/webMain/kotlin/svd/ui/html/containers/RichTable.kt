@@ -58,6 +58,7 @@ class RichTableConfig<T, ID : Any> private constructor(
     val pageIconRenderer: RichTablePageIconRenderer?,
     val idToString: (ID) -> String,
     val onEdit: suspend (T) -> Unit,
+    val onSelectionChange: (T?) -> Unit,
     val onError: (Exception) -> Unit,
     val id: String,
 ) {
@@ -75,6 +76,7 @@ class RichTableConfig<T, ID : Any> private constructor(
         var pageIconRenderer: RichTablePageIconRenderer? = null
         var idToString: (ID) -> String = { it.toString() }
         var onEdit: suspend (T) -> Unit = {}
+        var onSelectionChange: (T?) -> Unit = {}
         var onError: (Exception) -> Unit = {}
         var id: String = ""
 
@@ -84,6 +86,12 @@ class RichTableConfig<T, ID : Any> private constructor(
             require(columns.isNotEmpty()) { "A rich table must have at least one column" }
             require(columns.map(RichTableColumn<T>::key).distinct().size == columns.size) {
                 "Rich table column keys must be unique"
+            }
+            require(columns.count(RichTableColumn<T>::selectable) <= 1) {
+                "A rich table can have at most one selectable column"
+            }
+            require(columns.all { !it.selectable || it.renderEditor == null }) {
+                "A selectable rich table column cannot be editable"
             }
             val provider = requireNotNull(dataProvider) { "A rich table data provider must be configured" }
             require(sortKeys.map(SortKey::name).distinct().size == sortKeys.size) {
@@ -105,6 +113,7 @@ class RichTableConfig<T, ID : Any> private constructor(
                 pageIconRenderer = pageIconRenderer,
                 idToString = idToString,
                 onEdit = onEdit,
+                onSelectionChange = onSelectionChange,
                 onError = onError,
                 id = id,
             )
@@ -116,6 +125,7 @@ class RichTableColumn<T> internal constructor(
     val key: String,
     val header: String,
     val rowHeader: Boolean,
+    val selectable: Boolean,
     internal val renderCell: Container<HTMLDivElement>.(T, (T) -> Unit) -> Unit,
     internal val renderEditor: (Container<HTMLDivElement>.(T, (T) -> Unit) -> Unit)? = null,
 )
@@ -127,7 +137,47 @@ fun <T, V> richTableColumn(
     rowHeader: Boolean = false,
     renderer: (Container<HTMLDivElement>.(V) -> Unit)? = null,
     editor: (Container<HTMLDivElement>.(T, (T) -> Unit) -> Unit)? = null,
-    edit: ((T, String) -> T?)? = null
+    edit: ((T, String) -> T?)? = null,
+): RichTableColumn<T> = richTablePropertyColumn(
+    property = property,
+    header = header,
+    formatter = formatter,
+    rowHeader = rowHeader,
+    renderer = renderer,
+    editor = editor,
+    edit = edit,
+    selectable = false,
+)
+
+fun <T, V> richTableColumn(
+    property: KProperty1<T, V>,
+    header: String = property.name,
+    formatter: (V) -> String = { it.toString() },
+    rowHeader: Boolean = false,
+    renderer: (Container<HTMLDivElement>.(V) -> Unit)? = null,
+    editor: (Container<HTMLDivElement>.(T, (T) -> Unit) -> Unit)? = null,
+    edit: ((T, String) -> T?)? = null,
+    selectable: Boolean,
+): RichTableColumn<T> = richTablePropertyColumn(
+    property = property,
+    header = header,
+    formatter = formatter,
+    rowHeader = rowHeader,
+    renderer = renderer,
+    editor = editor,
+    edit = edit,
+    selectable = selectable,
+)
+
+private fun <T, V> richTablePropertyColumn(
+    property: KProperty1<T, V>,
+    header: String,
+    formatter: (V) -> String,
+    rowHeader: Boolean,
+    renderer: (Container<HTMLDivElement>.(V) -> Unit)?,
+    editor: (Container<HTMLDivElement>.(T, (T) -> Unit) -> Unit)?,
+    edit: ((T, String) -> T?)?,
+    selectable: Boolean,
 ): RichTableColumn<T> {
     val renderCell: Container<HTMLDivElement>.(T, (T) -> Unit) -> Unit = { item, _ ->
         val value = property.get(item)
@@ -149,7 +199,8 @@ fun <T, V> richTableColumn(
         }
         defaultEditor
     }
-    return RichTableColumn(property.name, header, rowHeader, renderCell, renderEditor)
+    require(!selectable || renderEditor == null) { "A selectable rich table column cannot be editable" }
+    return RichTableColumn(property.name, header, rowHeader, selectable, renderCell, renderEditor)
 }
 
 fun <T> richTableColumn(
@@ -158,9 +209,26 @@ fun <T> richTableColumn(
     rowHeader: Boolean = false,
     editor: (Container<HTMLDivElement>.(T, (T) -> Unit) -> Unit)? = null,
     renderCell: Container<HTMLDivElement>.(T, (T) -> Unit) -> Unit
+): RichTableColumn<T> = richTableColumn(
+    key = key,
+    header = header,
+    rowHeader = rowHeader,
+    editor = editor,
+    selectable = false,
+    renderCell = renderCell,
+)
+
+fun <T> richTableColumn(
+    key: String,
+    header: String,
+    rowHeader: Boolean = false,
+    editor: (Container<HTMLDivElement>.(T, (T) -> Unit) -> Unit)? = null,
+    selectable: Boolean,
+    renderCell: Container<HTMLDivElement>.(T, (T) -> Unit) -> Unit,
 ): RichTableColumn<T> {
     require(key.isNotBlank()) { "A rich table column key must not be blank" }
-    return RichTableColumn(key, header, rowHeader, renderCell, editor)
+    require(!selectable || editor == null) { "A selectable rich table column cannot be editable" }
+    return RichTableColumn(key, header, rowHeader, selectable, renderCell, editor)
 }
 
 class RichTable<T, ID : Any>(
@@ -174,17 +242,22 @@ class RichTable<T, ID : Any>(
     private val pageIconRenderer = config.pageIconRenderer
     private val idToString = config.idToString
     private val onEdit = config.onEdit
+    private val onSelectionChange = config.onSelectionChange
     private val onError = config.onError
     private val headerCellsByKey = linkedMapOf<String, TableHeaderCell>()
     private val sortControlsByKey = linkedMapOf<String, Span>()
     private val sortHeaderLabelsByKey = linkedMapOf<String, String>()
     private val sortIndicatorsByKey = linkedMapOf<String, Span>()
+    private val rowsById = linkedMapOf<ID, TableRow>()
+    private val selectableControlsById = linkedMapOf<ID, Div>()
     private var activeSortKey: SortKey? = null
     private var activeSortDirection = SortDirection.ASCENDING
     private var pageSizeValue = config.pageSize
     private var totalItemsValue = 0
     private var totalPagesValue = 1
     private var pageRequestId = 0
+    private var selectedRowId: ID? = null
+    private var selectedItemValue: T? = null
 
     val table: Table = add(Table()) {}
     private val bodySection: TableBody
@@ -211,6 +284,9 @@ class RichTable<T, ID : Any>(
     val currentSortDirection: SortDirection?
         get() = activeSortKey?.let { activeSortDirection }
 
+    val selectedItem: T?
+        get() = selectedItemValue
+
     init {
         addClass("svd-rich-table")
         table.addClass("svd-rich-table__table")
@@ -218,6 +294,12 @@ class RichTable<T, ID : Any>(
         require(this.columns.isNotEmpty()) { "A rich table must have at least one column" }
         require(this.columns.map(RichTableColumn<T>::key).distinct().size == this.columns.size) {
             "Rich table column keys must be unique"
+        }
+        require(this.columns.count(RichTableColumn<T>::selectable) <= 1) {
+            "A rich table can have at most one selectable column"
+        }
+        require(this.columns.all { !it.selectable || it.renderEditor == null }) {
+            "A selectable rich table column cannot be editable"
         }
         require(sortKeysByName.size == config.sortKeys.size) { "Rich table sort key names must be unique" }
         require(sortKeysByName.keys.all { key -> this.columns.any { it.key == key } }) {
@@ -339,6 +421,7 @@ class RichTable<T, ID : Any>(
         id: String = "",
         sortIconRenderer: RichTableSortIconRenderer? = null,
         pageIconRenderer: RichTablePageIconRenderer? = null,
+        onSelectionChange: (T?) -> Unit = {},
     ) : this(RichTableConfig.Builder<T, ID>().apply {
         this.caption = caption
         this.idOf = idOf
@@ -350,12 +433,25 @@ class RichTable<T, ID : Any>(
         this.pageIconRenderer = pageIconRenderer
         this.idToString = idToString
         this.onEdit = onEdit
+        this.onSelectionChange = onSelectionChange
         this.onError = onError
         this.id = id
     }.build())
 
     fun refresh(): RichTable<T, ID> {
         requestCurrentPage()
+        return this
+    }
+
+    /**
+     * Persists an updated item through [onEdit] and rerenders its row when it is on the current page.
+     * The persistence callback is invoked even when the item is not currently visible.
+     */
+    suspend fun updateRow(item: T): RichTable<T, ID> {
+        val id = idOf(item)
+        onEdit(item)
+        rowsById[id]?.let { row -> renderItem(row, id, item) }
+        if (selectedRowId == id) selectedItemValue = item
         return this
     }
 
@@ -390,6 +486,16 @@ class RichTable<T, ID : Any>(
         activeSortKey = null
         currentPage = 1
         requestCurrentPage()
+        return this
+    }
+
+    fun clearSelection(): RichTable<T, ID> {
+        if (selectedRowId != null) {
+            selectedRowId = null
+            selectedItemValue = null
+            updateSelectionPresentation()
+            onSelectionChange(null)
+        }
         return this
     }
 
@@ -479,8 +585,14 @@ class RichTable<T, ID : Any>(
         pageSizeValue = page.pageSize
         totalItemsValue = page.totalItems
         totalPagesValue = page.totalPages
+        rowsById.clear()
+        selectableControlsById.clear()
         bodySection.setText("")
-        page.items.forEach { item -> createRow(idOf(item), item) }
+        page.items.forEach { item ->
+            val id = idOf(item)
+            rowsById[id] = createRow(id, item)
+            if (id == selectedRowId) selectedItemValue = item
+        }
         render()
     }
 
@@ -488,6 +600,9 @@ class RichTable<T, ID : Any>(
         val rowId = idToString(id)
         val row = bodySection.row(rowId) {}
         row.element.setAttribute("data-row-id", rowId)
+        if (columns.any(RichTableColumn<T>::selectable)) {
+            row.element.setAttribute("aria-selected", (id == selectedRowId).toString())
+        }
         renderItem(row, id, item)
         return row
     }
@@ -500,6 +615,21 @@ class RichTable<T, ID : Any>(
                 val display = div {
                     element.setAttribute("data-rich-table-view", "display")
                     column.renderCell.invoke(this, item) { updated -> submitEdit(id, updated) }
+                    if (column.selectable) {
+                        element.setAttribute("data-select-row", "")
+                        element.setAttribute("role", "button")
+                        element.setAttribute("tabindex", "0")
+                        element.setAttribute("aria-pressed", (id == selectedRowId).toString())
+                        addEventListener(clickEventType) { selectRow(id, item) }
+                        addEventListener(keyDownEventType) { event ->
+                            val key = event.unsafeCast<KeyboardEvent>().key
+                            if (key == "Enter" || key == " ") {
+                                event.preventDefault()
+                                selectRow(id, item)
+                            }
+                        }
+                        selectableControlsById[id] = this
+                    }
                 }
                 column.renderEditor?.let { renderEditor ->
                     val editor = div {
@@ -570,6 +700,27 @@ class RichTable<T, ID : Any>(
         }
     }
 
+    private fun selectRow(id: ID, item: T) {
+        if (selectedRowId == id) {
+            selectedRowId = null
+            selectedItemValue = null
+        } else {
+            selectedRowId = id
+            selectedItemValue = item
+        }
+        updateSelectionPresentation()
+        onSelectionChange(selectedItemValue)
+    }
+
+    private fun updateSelectionPresentation() {
+        rowsById.forEach { (id, row) ->
+            row.element.setAttribute("aria-selected", (id == selectedRowId).toString())
+        }
+        selectableControlsById.forEach { (id, control) ->
+            control.element.setAttribute("aria-pressed", (id == selectedRowId).toString())
+        }
+    }
+
     private fun render() {
         headerCellsByKey.forEach { (key, headerCell) ->
             val direction = if (activeSortKey?.name == key) activeSortDirection else null
@@ -624,6 +775,7 @@ fun <E : web.html.HTMLElement, T, ID : Any> Container<E>.richTable(
     id: String = "",
     sortIconRenderer: RichTableSortIconRenderer? = null,
     pageIconRenderer: RichTablePageIconRenderer? = null,
+    onSelectionChange: (T?) -> Unit = {},
     init: RichTable<T, ID>.() -> Unit = {},
 ): RichTable<T, ID> = richTable(
     RichTableConfig.Builder<T, ID>().apply {
@@ -635,6 +787,7 @@ fun <E : web.html.HTMLElement, T, ID : Any> Container<E>.richTable(
         this.pageSize = pageSize
         this.idToString = idToString
         this.onEdit = onEdit
+        this.onSelectionChange = onSelectionChange
         this.onError = onError
         this.id = id
         this.sortIconRenderer = sortIconRenderer

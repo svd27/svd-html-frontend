@@ -110,6 +110,17 @@ class TextInput(id: String = "") : Input(InputType.TEXT, id)
 fun <T : HTMLElement> Container<T>.textInput(id: String = "", init: TextInput.() -> Unit = {}): TextInput =
     add(id, TextInput::class, ::TextInput, init)
 
+class Checkbox(id: String = "") : Input(InputType.CHECKBOX, id) {
+    var checked: Boolean
+        get() = element.checked
+        set(value) {
+            element.checked = value
+        }
+}
+
+fun <T : HTMLElement> Container<T>.checkbox(id: String = "", init: Checkbox.() -> Unit = {}): Checkbox =
+    add(id, Checkbox::class, ::Checkbox, init)
+
 class PasswordInput(id: String = "") : Input(InputType.PASSWORD, id)
 
 fun <T : HTMLElement> Container<T>.passwordInput(init: PasswordInput.() -> Unit): PasswordInput =
