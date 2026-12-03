@@ -92,3 +92,14 @@ nav.bindTo(
 ```
 
 The adapter prevents the link's default navigation and updates selection from ViewModel state. For ordinary links that should follow their `href`, use core navigation directly without this adapter. See the [core guide](../core/README.md) for the rest of the navigation API and component lifecycle.
+
+To derive the link groups from ViewModel state as well, pass a `groups` selector to `bindTo`. Each state emission replaces the groups and synchronizes the selected link:
+
+```kotlin
+nav.bindTo(
+    viewModel = viewModel,
+    selectedKey = { state -> state.screen },
+    input = { screen -> AppInputs.ChangeScreen(screen) },
+    groups = { state -> navigationGroups(state) },
+)
+```

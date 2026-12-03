@@ -15,6 +15,7 @@ import svd.ui.html.Application
 import svd.ui.html.containers.Container
 import svd.ui.html.containers.Div
 import svd.ui.html.containers.Navigation
+import svd.ui.html.containers.NavigationGroup
 import svd.ui.html.containers.NavigationItem
 import svd.ui.html.containers.navigation
 import web.dom.ElementId
@@ -59,12 +60,69 @@ class NavigationBindingsTest : FunSpec({
         awaitBrowserEventLoop()
         document.body.removeChild(host.element)
     }
+
+    test("updates navigation groups from state while retaining navigation inputs") {
+        val viewModel = NavigationViewModel()
+        lateinit var root: Container<*>
+        lateinit var navigation: Navigation<String>
+        val host = mountApplication {
+            root = this
+            navigation = this.navigation(
+                ariaLabel = "Application",
+                items = listOf(NavigationItem("home", "Home", "#home")),
+                selectedKey = "home",
+            )
+            navigation.bindTo(
+                viewModel = viewModel,
+                selectedKey = { it.screen },
+                input = { NavigationInput.ChangeScreen(it) },
+                groups = { state ->
+                    buildList {
+                        add(NavigationGroup(items = listOf(NavigationItem("home", "Home", "#home"))))
+                        if (state.hasProvider) {
+                            add(
+                                NavigationGroup(
+                                    ariaLabel = "Selected provider",
+                                    items = listOf(NavigationItem("models", "Models", "#models")),
+                                ),
+                            )
+                        }
+                    }
+                },
+            )
+        }
+        awaitBrowserEventLoop()
+
+        navigation.element.querySelector("a[href='#models']") shouldBe null
+
+        viewModel.send(NavigationInput.SelectProvider(true))
+        awaitBrowserEventLoop()
+
+        navigation.element.querySelector("a[href='#models']")?.textContent shouldBe "Models"
+        val clickEvent = cancelableClickEvent()
+        navigation.element.querySelector("a[href='#models']")!!.dispatchEvent(clickEvent)
+        awaitBrowserEventLoop()
+
+        clickEvent.defaultPrevented shouldBe true
+        viewModel.state.value.screen shouldBe "models"
+        navigation.element.querySelector("a[href='#models']")?.getAttribute("aria-current") shouldBe "page"
+
+        viewModel.send(NavigationInput.SelectProvider(false))
+        awaitBrowserEventLoop()
+
+        navigation.element.querySelector("a[href='#models']") shouldBe null
+
+        root.element.removeChild(navigation.element)
+        awaitBrowserEventLoop()
+        document.body.removeChild(host.element)
+    }
 })
 
-private data class NavigationState(val screen: String = "home")
+private data class NavigationState(val screen: String = "home", val hasProvider: Boolean = false)
 
 private sealed interface NavigationInput {
     data class ChangeScreen(val screen: String) : NavigationInput
+    data class SelectProvider(val selected: Boolean) : NavigationInput
 }
 
 private class NavigationViewModel : BallastViewModel<NavigationInput, Unit, NavigationState> {
@@ -74,17 +132,24 @@ private class NavigationViewModel : BallastViewModel<NavigationInput, Unit, Navi
     override fun observeStates(): StateFlow<NavigationState> = state
 
     override fun trySend(element: NavigationInput) = inputChannel.trySend(Unit).also {
-        if (element is NavigationInput.ChangeScreen) state.value = state.value.copy(screen = element.screen)
+        updateState(element)
     }
 
     override suspend fun send(element: NavigationInput) {
-        if (element is NavigationInput.ChangeScreen) state.value = state.value.copy(screen = element.screen)
+        updateState(element)
     }
 
     override suspend fun sendAndAwaitCompletion(element: NavigationInput) = send(element)
 
     override fun close() {
         inputChannel.close()
+    }
+
+    private fun updateState(input: NavigationInput) {
+        state.value = when (input) {
+            is NavigationInput.ChangeScreen -> state.value.copy(screen = input.screen)
+            is NavigationInput.SelectProvider -> state.value.copy(hasProvider = input.selected)
+        }
     }
 }
 

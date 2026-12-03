@@ -33,6 +33,8 @@ val nav = navigation(
 
 Use `NavigationGroup` for separate lists inside one navigation component. Groups can have their own CSS class and optional non-link content in a list item, for example a theme control alongside page links. Core navigation has no dependency on a ViewModel; the optional Ballast adapter is described in the [Ballast guide](../ballast/README.md).
 
+Call `Navigation.update(groups, selectedKey)` to replace the groups after construction. Existing managed children are reconciled, removed links are disposed, and the optional selected key updates `aria-current`; this supports state-driven navigation such as provider-specific commands.
+
 ## Layouts and themes
 
 `AppLayout` provides a page root with header, start/end aside, main, and footer regions. `BorderLayout` provides an article with header, start/end aside, center section, and footer. The optional `svd-layout.css` stylesheet supplies a responsive CSS Grid layout. It is not injected automatically: serve and link it from the host page. Keep region builder order aligned with reading and keyboard order, and provide accessible names for complementary asides.

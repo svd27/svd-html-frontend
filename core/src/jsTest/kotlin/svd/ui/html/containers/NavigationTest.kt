@@ -72,6 +72,46 @@ class NavigationTest : FunSpec({
         }
     }
 
+    test("updates navigation groups and selection dynamically") {
+        runTest {
+            val root = Div()
+            root.provideCoroutineScope(this)
+            val navigated = mutableListOf<String>()
+            val navigation = root.navigation(
+                ariaLabel = "Admin navigation",
+                groups = listOf(NavigationGroup(items = listOf(NavigationItem("providers", "Providers", "#providers")))),
+                selectedKey = "providers",
+                onNavigate = { key, _ -> navigated += key },
+            )
+
+            navigation.update(
+                groups = listOf(
+                    NavigationGroup(items = listOf(NavigationItem("providers", "Providers", "#providers"))),
+                    NavigationGroup(
+                        ariaLabel = "Selected provider",
+                        items = listOf(NavigationItem("models", "Models", "#models")),
+                    ),
+                ),
+                selectedKey = "models",
+            )
+
+            navigation.element.querySelectorAll("ul.svd-navigation__group").length shouldBe 2
+            navigation.element.querySelector("a[href='#models']")?.getAttribute("aria-current") shouldBe "page"
+            navigation.element.querySelector("a[href='#models']")!!.dispatchEvent(Event(clickEventType))
+            runCurrent()
+            navigated shouldBe listOf("models")
+
+            navigation.update(
+                groups = listOf(NavigationGroup(items = listOf(NavigationItem("providers", "Providers", "#providers")))),
+                selectedKey = "providers",
+            )
+            navigation.element.querySelector("a[href='#models']") shouldBe null
+            navigation.element.querySelector("a[href='#providers']")?.getAttribute("aria-current") shouldBe "page"
+
+            root.dispose()
+        }
+    }
+
     test("requires distinct keys and accessible link content") {
         val root = Div()
 

@@ -23,9 +23,10 @@ data class NavigationGroup<Key : Any>(
     val content: (Li.() -> Unit)? = null,
 )
 
-class Navigation<Key : Any> internal constructor(id: String) : Container<HTMLElement>(Tag.Nav, id) {
+class Navigation<Key : Any> internal constructor(id: String, ariaLabel: String) : Container<HTMLElement>(Tag.Nav, id) {
     private val links = mutableMapOf<Key, A>()
     private var selectedKeySet = false
+    private var configuredAriaLabel = ariaLabel
     private var configuredOnNavigate: (Key, Event) -> Unit = { _, _ -> }
     private var customOnNavigate: ((Key, Event) -> Unit)? = null
 
@@ -46,6 +47,7 @@ class Navigation<Key : Any> internal constructor(id: String) : Container<HTMLEle
     ) {
         validateNavigation(ariaLabel, groups)
 
+        configuredAriaLabel = ariaLabel
         element.setAttribute("aria-label", ariaLabel)
         configuredOnNavigate = onNavigate
         links.clear()
@@ -83,6 +85,12 @@ class Navigation<Key : Any> internal constructor(id: String) : Container<HTMLEle
         selectedKey = key
         selectedKeySet = true
         updateSelectedLinks()
+    }
+
+    /** Replaces the navigation groups while preserving their managed lifecycle and click bindings. */
+    fun update(groups: Collection<NavigationGroup<Key>>, selectedKey: Key? = this.selectedKey) {
+        renderNavigation(configuredAriaLabel, groups.toList(), selectedKey, configuredOnNavigate)
+        select(selectedKey)
     }
 
     private fun updateSelectedLinks() {
@@ -142,7 +150,7 @@ fun <T : HTMLElement, Key : Any> Container<T>.navigation(
 ): Navigation<Key> {
     val navigationGroups = groups.toList()
     validateNavigation(ariaLabel, navigationGroups)
-    return add(Navigation(id)) {
+    return add(Navigation(id, ariaLabel)) {
         renderNavigation(ariaLabel, navigationGroups, selectedKey, onNavigate)
     }
 }
