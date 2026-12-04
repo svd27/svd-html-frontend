@@ -48,6 +48,26 @@ class Span(id: String = "") : Container<HTMLSpanElement>(Tag.Span, id)
 fun <T : HTMLElement> Container<T>.span(id: String = "", init: Span.() -> Unit): Span =
     add(id, Span::class, ::Span, init)
 
+class H1(id: String = "") : Container<HTMLHeadingElement>(Tag.H1, id)
+
+fun <T : HTMLElement> Container<T>.h1(id: String = "", init: H1.() -> Unit = {}): H1 =
+    add(id, H1::class, ::H1, init)
+
+class H2(id: String = "") : Container<HTMLHeadingElement>(Tag.H2, id)
+
+fun <T : HTMLElement> Container<T>.h2(id: String = "", init: H2.() -> Unit = {}): H2 =
+    add(id, H2::class, ::H2, init)
+
+class H3(id: String = "") : Container<HTMLHeadingElement>(Tag.H3, id)
+
+fun <T : HTMLElement> Container<T>.h3(id: String = "", init: H3.() -> Unit = {}): H3 =
+    add(id, H3::class, ::H3, init)
+
+class P(id: String = "") : Container<HTMLParagraphElement>(Tag.P, id)
+
+fun <T : HTMLElement> Container<T>.p(id: String = "", init: P.() -> Unit = {}): P =
+    add(id, P::class, ::P, init)
+
 /**
  * Creates a managed [Span] and inserts [literalHtml] into it as raw HTML.
  *
