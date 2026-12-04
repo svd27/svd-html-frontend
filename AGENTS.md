@@ -12,6 +12,9 @@ library-specific direction.
 are the public documentation of the library — when a change alters a module's
 API or behavior, update the affected README in the same change.
 
+[`goals.md`](goals.md) records the library's architectural direction and
+suggested future integrations.
+
 ## Module boundaries
 
 - `core` — the HTML DSL, container lifecycle/rendering, browser event and
