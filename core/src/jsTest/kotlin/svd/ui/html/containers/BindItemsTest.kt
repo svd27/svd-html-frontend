@@ -131,14 +131,16 @@ class BindItemsTest {
     }
 
     @Test
-    fun plusReplacesContentAndDisposesManagedChildren() {
+    fun plusAppendsTextAndRetainsManagedChildren() {
         val root = Div()
-        val child = root.div { +"child" }
+        val child = Div().apply { element.textContent = "child" }
+        root.add(child) {}
 
-        root.run { +"replacement" }
+        root.run { +" replacement" }
 
-        assertEquals("replacement", root.element.textContent)
-        assertTrue(child.element.parentNode == null)
+        assertEquals("child replacement", root.element.textContent)
+        assertTrue(child.element.parentNode == root.element)
+        root.dispose()
     }
 
     private fun assertElementOrder(root: Div, vararg expected: HTMLElement) {

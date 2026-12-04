@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import svd.ui.html.*
 import web.dom.Node
+import web.dom.document
 import web.events.Event
 import web.events.EventType
 import web.events.addEventListener
@@ -35,10 +36,12 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
     var addPolicy: AddPolicy = AddPolicy.APPEND
     private var nextChildId = 0
     internal var renderChildIdCounter = 0
+    internal var renderTextNodeCounter = 0
     internal var lifecycle: ContainerLifecycle? = null
     private var disposed = false
     internal var managedParent: Container<*>? = null
     internal var activeRenderKeys: MutableList<String>? = null
+    internal var activeRenderEntries: MutableList<ManagedRenderEntry>? = null
     internal var keyedRenderAnchor: Node? = null
     internal val isDisposed: Boolean
         get() = disposed
@@ -68,14 +71,32 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
     init {
         if (id.isNotBlank()) {
             require(!isReservedChildId(id)) {
-                "Managed child IDs starting with $generatedChildIdPrefix or $renderChildIdPrefix are reserved"
+                "Managed child IDs using reserved internal prefixes are not allowed"
             }
             element.addChildId(id)
         }
         observer.observe(this@Container.element, mutationObserverInit(childList = true))
     }
 
-    operator fun String.unaryPlus() = setText(this)
+    /** Appends text at this point in the DSL and reconciles it by render position in managed render blocks. */
+    operator fun String.unaryPlus() {
+        val renderEntries = activeRenderEntries
+        if (renderEntries == null) {
+            element.appendChild(document.createTextNode(this))
+            return
+        }
+
+        val textNodeId = "$renderTextIdPrefix${renderTextNodeCounter++}"
+        require(renderEntries.none { it.key == textNodeId }) {
+            "A rendered text node with ID $textNodeId was rendered more than once"
+        }
+        val state = lifecycleOrCreate()
+        val textNode = state.renderedTextNode(textNodeId)
+            ?: document.createTextNode(this).also { state.addRenderedTextNode(textNodeId, it) }
+        textNode.textContent = this
+        renderEntries.add(ManagedRenderEntry.Text(textNodeId))
+        element.insertBefore(textNode, ensureKeyedRenderAnchor())
+    }
 
     private fun prepareForAdd() {
         if (addPolicy == AddPolicy.REMOVE) {
@@ -105,7 +126,7 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
         val key = when {
             explicitKey != null -> {
                 require(!isReservedChildId(explicitKey)) {
-                    "Managed child IDs starting with $generatedChildIdPrefix or $renderChildIdPrefix are reserved"
+                    "Managed child IDs using reserved internal prefixes are not allowed"
                 }
                 explicitKey
             }
@@ -116,6 +137,7 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
             if (renderKeys != null) {
                 require(key !in renderKeys) { "A managed child with key $key was rendered more than once" }
                 renderKeys.add(key)
+                activeRenderEntries?.add(ManagedRenderEntry.Child(key))
             }
             lifecycle?.child(key)?.let { existing ->
                 check(lifecycle?.isCollectionManaged(key) != true) {
@@ -290,6 +312,7 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
         state?.dispose()
         keyedRenderAnchor = null
         activeRenderKeys = null
+        activeRenderEntries = null
         observer.disconnect()
         element.removeCoroutineScope()
         managedParent = null

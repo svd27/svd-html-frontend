@@ -4,26 +4,39 @@ import svd.ui.html.getChildId
 import web.dom.Node
 import web.dom.document
 
+internal sealed class ManagedRenderEntry(open val key: String) {
+    data class Child(override val key: String) : ManagedRenderEntry(key)
+    data class Text(override val key: String) : ManagedRenderEntry(key)
+}
+
 internal fun Container<*>.renderManagedChildren(block: () -> Unit) {
     val previousKeys = activeRenderKeys
+    val previousEntries = activeRenderEntries
     val previousRenderChildIdCounter = renderChildIdCounter
+    val previousRenderTextNodeCounter = renderTextNodeCounter
     val keys = mutableListOf<String>()
+    val entries = mutableListOf<ManagedRenderEntry>()
     activeRenderKeys = keys
+    activeRenderEntries = entries
     renderChildIdCounter = 0
+    renderTextNodeCounter = 0
     var succeeded = false
     try {
         block()
         succeeded = true
     } finally {
         activeRenderKeys = previousKeys
+        activeRenderEntries = previousEntries
         renderChildIdCounter = previousRenderChildIdCounter
+        renderTextNodeCounter = previousRenderTextNodeCounter
         if (succeeded) {
             if (previousKeys != null) {
                 previousKeys.addAll(keys)
+                previousEntries?.addAll(entries)
             } else {
                 val pass = activeBindingPassForDescendants()
-                if (pass == null) reconcileKeyedChildren(keys)
-                else pass.onCommit { reconcileKeyedChildren(keys) }
+                if (pass == null) reconcileManagedEntries(entries)
+                else pass.onCommit { reconcileManagedEntries(entries) }
             }
         }
     }
@@ -44,24 +57,33 @@ fun Container<*>.renderBindingPass(block: () -> Unit) {
     }
 }
 
-private fun Container<*>.reconcileKeyedChildren(keys: List<String>) {
+private fun Container<*>.reconcileManagedEntries(entries: List<ManagedRenderEntry>) {
     val state = lifecycle
-    val removed = state?.removeKeyedChildrenExcept(keys.toSet()).orEmpty()
+    val childKeys = entries.filterIsInstance<ManagedRenderEntry.Child>().map { it.key }
+    val textKeys = entries.filterIsInstance<ManagedRenderEntry.Text>().map { it.key }
+    val removed = state?.removeKeyedChildrenExcept(childKeys.toSet()).orEmpty()
     removed.forEach { (_, managed) ->
         if (managed.container.element.parentNode == element) element.removeChild(managed.container.element)
         managed.container.dispose()
     }
+    val removedTextNodes = state?.removeRenderedTextNodesExcept(textKeys.toSet()).orEmpty()
+    removedTextNodes.forEach { (_, textNode) ->
+        if (textNode.parentNode == element) element.removeChild(textNode)
+    }
 
-    if (keys.isEmpty()) {
+    if (entries.isEmpty()) {
         keyedRenderAnchor?.let { anchor ->
             if (anchor.parentNode == element) element.removeChild(anchor)
         }
         keyedRenderAnchor = null
     } else {
         val anchor = ensureKeyedRenderAnchor()
-        keys.forEach { key ->
-            val child = state?.child(key) ?: return@forEach
-            element.insertBefore(child.element, anchor)
+        entries.forEach { entry ->
+            val node = when (entry) {
+                is ManagedRenderEntry.Child -> state?.child(entry.key)?.element
+                is ManagedRenderEntry.Text -> state?.renderedTextNode(entry.key)
+            } ?: return@forEach
+            element.insertBefore(node, anchor)
         }
     }
     state?.let(::releaseLifecycleIfEmpty)
@@ -78,6 +100,10 @@ internal fun Container<*>.clearManagedContentInternal() {
     lifecycle?.clearContent()
     val children = lifecycle?.removeManagedChildren().orEmpty()
     children.forEach { (_, managed) -> managed.container.dispose() }
+    val textNodes = lifecycle?.removeRenderedTextNodes().orEmpty()
+    textNodes.forEach { (_, textNode) ->
+        if (textNode.parentNode == element) element.removeChild(textNode)
+    }
     keyedRenderAnchor?.let { anchor ->
         if (anchor.parentNode == element) element.removeChild(anchor)
     }

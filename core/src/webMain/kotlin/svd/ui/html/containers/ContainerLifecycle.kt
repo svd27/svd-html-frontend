@@ -1,13 +1,17 @@
 package svd.ui.html.containers
 
 import kotlinx.coroutines.Job
+import web.dom.Node
 import web.html.HTMLElement
 
 internal const val generatedChildIdPrefix = "\uE000"
 internal const val renderChildIdPrefix = "\uE001"
+internal const val renderTextIdPrefix = "\uE002"
 
 internal fun isReservedChildId(id: String): Boolean =
-    id.startsWith(generatedChildIdPrefix) || id.startsWith(renderChildIdPrefix)
+    id.startsWith(generatedChildIdPrefix) ||
+        id.startsWith(renderChildIdPrefix) ||
+        id.startsWith(renderTextIdPrefix)
 
 internal class ManagedChild(
     val container: Container<*>,
@@ -29,13 +33,15 @@ internal class ManagedChild(
 
 internal class ContainerLifecycle {
     private var childrenById: MutableMap<String, ManagedChild>? = null
+    private var renderedTextNodes: MutableMap<String, Node>? = null
     private var jobs: MutableSet<Job>? = null
     private var eventDisposers: MutableSet<() -> Unit>? = null
     private var contentDisposers: MutableSet<() -> Unit>? = null
     private var bindingScope: BindingScope? = null
 
     val isEmpty: Boolean
-        get() = childrenById == null && jobs == null && eventDisposers == null && contentDisposers == null && bindingScope == null
+        get() = childrenById == null && renderedTextNodes == null && jobs == null && eventDisposers == null &&
+            contentDisposers == null && bindingScope == null
 
     fun addChild(
         id: String,
@@ -64,6 +70,30 @@ internal class ContainerLifecycle {
     }
 
     fun child(id: String): Container<*>? = childrenById?.get(id)?.container
+
+    fun renderedTextNode(id: String): Node? = renderedTextNodes?.get(id)
+
+    fun addRenderedTextNode(id: String, node: Node) {
+        val textNodes = renderedTextNodes ?: linkedMapOf<String, Node>().also { renderedTextNodes = it }
+        check(id !in textNodes) { "A rendered text node with ID $id already exists" }
+        textNodes[id] = node
+    }
+
+    fun removeRenderedTextNodesExcept(ids: Set<String>): List<Pair<String, Node>> {
+        val textNodes = renderedTextNodes ?: return emptyList()
+        val removed = textNodes.filter { (id, _) -> id !in ids }.toList()
+        removed.forEach { (id, node) ->
+            if (textNodes[id] === node) textNodes.remove(id)
+        }
+        if (renderedTextNodes?.isEmpty() == true) renderedTextNodes = null
+        return removed
+    }
+
+    fun removeRenderedTextNodes(): List<Pair<String, Node>> {
+        val textNodes = renderedTextNodes?.toList().orEmpty()
+        renderedTextNodes = null
+        return textNodes
+    }
 
     fun isCollectionManaged(id: String): Boolean = childrenById?.get(id)?.collectionManaged == true
 
@@ -156,5 +186,6 @@ internal class ContainerLifecycle {
             it.cancelInitialization()
             it.container.dispose()
         }
+        renderedTextNodes = null
     }
 }
