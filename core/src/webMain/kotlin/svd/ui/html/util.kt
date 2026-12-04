@@ -55,9 +55,19 @@ internal fun HTMLElement.nearestCoroutineScope(): CoroutineScope =
     nearestCoroutineScopeOrNull() ?: error("No CoroutineScope found in this element's DOM ancestors")
 
 private const val HTMLId = "svdId"
+private const val HTMLManagedKey = "svdManagedKey"
 
-fun HTMLElement.addChildId(id: String) = run { dataset[HTMLId.toJsString()] = id.toJsString() }
+fun HTMLElement.addChildId(id: String) = run {
+    dataset[HTMLId.toJsString()] = id.toJsString()
+    dataset[HTMLManagedKey.toJsString()] = id.toJsString()
+}
+
 fun HTMLElement.getChildId(): String? = dataset[HTMLId.toJsString()]?.toString()
+internal fun HTMLElement.addManagedChildKey(key: String) {
+    dataset[HTMLManagedKey.toJsString()] = key.toJsString()
+}
+
+internal fun HTMLElement.getManagedChildKey(): String? = dataset[HTMLManagedKey.toJsString()]?.toString()
 
 
 class LifecycleRegistry {

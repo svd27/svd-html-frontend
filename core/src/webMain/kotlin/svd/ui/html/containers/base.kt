@@ -53,7 +53,7 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
             element1.let { mutationRecord ->
                 mutationRecord.addedNodes.forEach { node ->
                     if (node is HTMLElement) {
-                        node.getChildId()?.let { lifecycle?.initializeChild(it, node) }
+                        node.getManagedChildKey()?.let { lifecycle?.initializeChild(it, node) }
                     }
                 }
                 mutationRecord.removedNodes.forEach { node ->
@@ -65,7 +65,7 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
         }
         removedNodes.forEach { node ->
             if (node.parentNode != element) {
-                node.getChildId()?.let { lifecycle?.disposeChild(it, node) }
+                node.getManagedChildKey()?.let { lifecycle?.disposeChild(it, node) }
             }
         }
     }
@@ -170,7 +170,8 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
         prepareForAdd()
         val child = create()
         val childId = key ?: "$generatedChildIdPrefix${nextChildId++}"
-        child.element.addChildId(childId)
+        child.element.addChildId(explicitKey ?: renderKey ?: childId)
+        child.element.addManagedChildKey(childId)
         val state = lifecycleOrCreate()
         val initialize = if (key == null) {
             { child.init() }
@@ -208,7 +209,8 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
             child.dispose()
             error("A managed child with ID $id already exists")
         }
-        child.element.addChildId(id)
+        child.element.addChildId(requestedId ?: id)
+        child.element.addManagedChildKey(id)
         val state = lifecycleOrCreate()
         state.addChild(id, child, init, collectionManaged = true)
         child.managedParent = this
@@ -217,7 +219,7 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
     }
 
     internal fun removeManagedChild(child: Container<*>) {
-        val id = child.element.getChildId() ?: return
+        val id = child.element.getManagedChildKey() ?: return
         if (child.element.parentNode == element) element.removeChild(child.element)
         lifecycle?.disposeChild(id, child.element)
         lifecycle?.let(::releaseLifecycleIfEmpty)
