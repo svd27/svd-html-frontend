@@ -12,16 +12,19 @@ fun <T, K, C : Container<*>> Container<*>.bindItems(
     key: (T) -> K,
     wrap: (T) -> C,
     renderItem: C.(T) -> Unit
-) = registerBinding(
-    role = items,
-    create = { scope -> ItemsRegion(this, scope, items, key, wrap, renderItem).also { it.start() } },
-    refresh = {
-        error(
-            "bindItems is already installed on this container with this flow. " +
-                "Collection bindings install once per container; do not re-install them from a re-run render block."
-        )
-    }
-)
+) {
+    val region = activeBindingRegion
+    registerBinding(
+        role = items,
+        create = { scope -> ItemsRegion(this, scope, items, key, wrap, renderItem, region).also { it.start() } },
+        refresh = {
+            error(
+                "bindItems is already installed on this container with this flow. " +
+                    "Collection bindings install once per container; do not re-install them from a re-run render block."
+            )
+        }
+    )
+}
 
 private class ItemsRegion<T, K, C : Container<*>>(
     private val container: Container<*>,
@@ -29,7 +32,8 @@ private class ItemsRegion<T, K, C : Container<*>>(
     private val items: Flow<Collection<T>>,
     private val key: (T) -> K,
     private val wrap: (T) -> C,
-    private val renderItem: C.(T) -> Unit
+    private val renderItem: C.(T) -> Unit,
+    private val region: BindingRegion?
 ) : BindingHandle {
     private val anchor: Node = document.createComment("bindItems")
     private val renderedItems = linkedMapOf<K, C>()
@@ -37,7 +41,9 @@ private class ItemsRegion<T, K, C : Container<*>>(
     private var disposed = false
 
     fun start() {
-        container.element.appendChild(anchor)
+        val regionEnd = region?.ensureEndAnchor()
+        if (regionEnd == null) container.element.appendChild(anchor)
+        else container.element.insertBefore(anchor, regionEnd)
         if (container.addContentDisposer(::dispose) == null) return
         collectionJob = scope.launch {
             items.collect(::renderItems)
@@ -68,7 +74,7 @@ private class ItemsRegion<T, K, C : Container<*>>(
             val existingContainer = renderedItems[itemKey]
             val itemContainer = existingContainer ?: wrap(item).also { newContainer ->
                 renderedItems[itemKey] = newContainer
-                container.addBefore(newContainer, anchor) {
+                container.addBefore(newContainer, anchor, region) {
                     newContainer.renderBindingPass { renderItem(newContainer, item) }
                 }
             }

@@ -55,6 +55,41 @@ class ContainerBindingsTest : FunSpec({
         removeManagedChild(root, container, host)
     }
 
+    test("sibling state bindings render independently without replacing static siblings") {
+        val firstViewModel = TestViewModel()
+        val secondViewModel = TestViewModel()
+        lateinit var root: Container<*>
+        lateinit var firstRegion: Div
+        lateinit var secondRegion: Div
+        val host = mountApplication {
+            root = this
+            div(id = "static-before") { +"before" }
+            bind(firstViewModel) { state ->
+                firstRegion = div(id = "first-region") { +state.value }
+            }
+            bind(secondViewModel) { state ->
+                secondRegion = div(id = "second-region") { +state.value }
+            }
+            div(id = "static-after") { +"after" }
+        }
+        awaitBrowserEventLoop()
+
+        firstViewModel.send(TestInput.SetValue("first updated"))
+        awaitBrowserEventLoop()
+        secondViewModel.send(TestInput.SetValue("second updated"))
+        awaitBrowserEventLoop()
+
+        root.element.children.length shouldBe 4
+        root.element.children.item(0)?.getAttribute("data-svd-id") shouldBe "static-before"
+        root.element.children.item(1)?.getAttribute("data-svd-id") shouldBe firstRegion.id
+        root.element.children.item(2)?.getAttribute("data-svd-id") shouldBe secondRegion.id
+        root.element.children.item(3)?.getAttribute("data-svd-id") shouldBe "static-after"
+        firstRegion.element.textContent shouldBe "first updated"
+        secondRegion.element.textContent shouldBe "second updated"
+
+        document.body.removeChild(host.element)
+    }
+
     test("can omit the current state when binding and still render later updates") {
         val viewModel = TestViewModel()
         viewModel.send(TestInput.SetValue("before binding"))

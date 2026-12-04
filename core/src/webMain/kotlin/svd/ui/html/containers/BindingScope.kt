@@ -16,9 +16,19 @@ fun Container<*>.registerBinding(
     role: Any,
     create: (CoroutineScope) -> BindingHandle,
     refresh: (BindingHandle) -> Unit
+) = registerBinding(role, create, refresh, null)
+
+internal fun Container<*>.registerBinding(
+    role: Any,
+    create: (CoroutineScope) -> BindingHandle,
+    refresh: (BindingHandle) -> Unit,
+    onAbandoned: (() -> Unit)?
 ) {
-    if (isDisposed) return
-    nearestBindingScopeOrCreate().register(this, role, create, refresh)
+    if (isDisposed) {
+        onAbandoned?.invoke()
+        return
+    }
+    nearestBindingScopeOrCreate().register(this, role, create, refresh, onAbandoned)
 }
 
 internal class JobBindingHandle(private val job: Job) : BindingHandle {
@@ -56,10 +66,14 @@ internal class BindingScope(private val owner: Container<*>) {
         control: Container<*>,
         role: Any,
         create: (CoroutineScope) -> BindingHandle,
-        refresh: (BindingHandle) -> Unit
+        refresh: (BindingHandle) -> Unit,
+        onAbandoned: (() -> Unit)?
     ) {
-        if (disposed || control.isDisposed) return
-        val request = BindingRequest(control, role, create, refresh)
+        val request = BindingRequest(control, role, create, refresh, onAbandoned)
+        if (disposed || control.isDisposed) {
+            request.abandon()
+            return
+        }
         val pass = currentPass
         if (pass != null) {
             pass.stage(request)
@@ -73,6 +87,10 @@ internal class BindingScope(private val owner: Container<*>) {
         val removed = entries.filter { it.control === control }
         entries.removeAll(removed.toSet())
         removed.forEach { it.handle.dispose() }
+    }
+
+    fun removeBinding(control: Container<*>, role: Any, handle: BindingHandle) {
+        entries.removeAll { it.matches(control, role) && it.handle === handle }
     }
 
     fun dispose() {
@@ -89,18 +107,26 @@ internal class BindingScope(private val owner: Container<*>) {
     }
 
     internal fun complete(pass: BindingPass, requests: List<BindingRequest>) {
-        if (disposed || owner.isDisposed || latestPass !== pass || !pass.isActive) return
+        if (disposed || owner.isDisposed || latestPass !== pass || !pass.isActive) {
+            requests.forEach(BindingRequest::abandon)
+            return
+        }
 
         val created = mutableListOf<Entry>()
         try {
             requests.forEach { request ->
-                if (request.control.isDisposed) return@forEach
+                if (request.control.isDisposed) {
+                    request.abandon()
+                    return@forEach
+                }
                 val existing = entries.firstOrNull { it.matches(request.control, request.role) }
                 if (existing != null) {
                     request.refresh(existing.handle)
                     existing.renderOwned = true
+                    request.abandon()
                 } else {
                     val entry = Entry(request.control, request.role, request.create(scope()), renderOwned = true)
+                    request.accept()
                     entries.add(entry)
                     created.add(entry)
                 }
@@ -110,6 +136,7 @@ internal class BindingScope(private val owner: Container<*>) {
                 entries.remove(entry)
                 entry.handle.dispose()
             }
+            requests.forEach(BindingRequest::abandon)
             throw error
         }
 
@@ -122,12 +149,20 @@ internal class BindingScope(private val owner: Container<*>) {
     }
 
     private fun upsert(request: BindingRequest) {
-        val existing = entries.firstOrNull { it.matches(request.control, request.role) }
-        if (existing != null) {
-            request.refresh(existing.handle)
-            existing.renderOwned = false
-        } else {
-            entries.add(Entry(request.control, request.role, request.create(scope()), renderOwned = false))
+        try {
+            val existing = entries.firstOrNull { it.matches(request.control, request.role) }
+            if (existing != null) {
+                request.refresh(existing.handle)
+                existing.renderOwned = false
+                request.abandon()
+            } else {
+                val entry = Entry(request.control, request.role, request.create(scope()), renderOwned = false)
+                request.accept()
+                entries.add(entry)
+            }
+        } catch (error: Throwable) {
+            request.abandon()
+            throw error
         }
     }
 
@@ -159,9 +194,13 @@ internal class BindingPass(private val bindingScope: BindingScope) {
         get() = !stale && !failed
 
     fun stage(request: BindingRequest) {
-        if (!isActive) return
-        require(requests.none { it.control === request.control && it.role == request.role }) {
-            "A control registered the same binding role more than once in one render pass"
+        if (!isActive) {
+            request.abandon()
+            return
+        }
+        if (requests.any { it.control === request.control && it.role == request.role }) {
+            request.abandon()
+            require(false) { "A control registered the same binding role more than once in one render pass" }
         }
         requests.add(request)
     }
@@ -178,16 +217,19 @@ internal class BindingPass(private val bindingScope: BindingScope) {
 
     fun invalidate() {
         stale = true
+        requests.forEach(BindingRequest::abandon)
         requests.clear()
         reconciliation.clear()
     }
 
     fun removeControl(control: Container<*>) {
+        requests.filter { it.control === control }.forEach(BindingRequest::abandon)
         requests.removeAll { it.control === control }
     }
 
     private fun fail() {
         failed = true
+        requests.forEach(BindingRequest::abandon)
         requests.clear()
         reconciliation.clear()
     }
@@ -201,9 +243,22 @@ internal class BindingPass(private val bindingScope: BindingScope) {
     }
 }
 
-internal data class BindingRequest(
+internal class BindingRequest(
     val control: Container<*>,
     val role: Any,
     val create: (CoroutineScope) -> BindingHandle,
-    val refresh: (BindingHandle) -> Unit
-)
+    val refresh: (BindingHandle) -> Unit,
+    private val onAbandoned: (() -> Unit)?
+) {
+    private var finished = false
+
+    fun accept() {
+        finished = true
+    }
+
+    fun abandon() {
+        if (finished) return
+        finished = true
+        onAbandoned?.invoke()
+    }
+}

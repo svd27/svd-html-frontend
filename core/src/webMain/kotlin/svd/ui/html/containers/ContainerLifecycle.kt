@@ -7,11 +7,13 @@ import web.html.HTMLElement
 internal const val generatedChildIdPrefix = "\uE000"
 internal const val renderChildIdPrefix = "\uE001"
 internal const val renderTextIdPrefix = "\uE002"
+internal const val renderRegionIdPrefix = "\uE003"
 
 internal fun isReservedChildId(id: String): Boolean =
     id.startsWith(generatedChildIdPrefix) ||
         id.startsWith(renderChildIdPrefix) ||
-        id.startsWith(renderTextIdPrefix)
+        id.startsWith(renderTextIdPrefix) ||
+        id.startsWith(renderRegionIdPrefix)
 
 internal class ManagedChild(
     val container: Container<*>,
@@ -79,9 +81,18 @@ internal class ContainerLifecycle {
         textNodes[id] = node
     }
 
-    fun removeRenderedTextNodesExcept(ids: Set<String>): List<Pair<String, Node>> {
+    fun removeRenderedTextNodesExcept(
+        ids: Set<String>,
+        regionPrefix: String? = null
+    ): List<Pair<String, Node>> {
         val textNodes = renderedTextNodes ?: return emptyList()
-        val removed = textNodes.filter { (id, _) -> id !in ids }.toList()
+        val removed = textNodes.filter { (id, _) ->
+            when {
+                regionPrefix != null -> id.startsWith(regionPrefix) && id !in ids
+                id.startsWith(renderRegionIdPrefix) -> false
+                else -> id !in ids
+            }
+        }.toList()
         removed.forEach { (id, node) ->
             if (textNodes[id] === node) textNodes.remove(id)
         }
@@ -97,10 +108,19 @@ internal class ContainerLifecycle {
 
     fun isCollectionManaged(id: String): Boolean = childrenById?.get(id)?.collectionManaged == true
 
-    fun removeKeyedChildrenExcept(keys: Set<String>): List<Pair<String, ManagedChild>> {
+    fun removeKeyedChildrenExcept(
+        keys: Set<String>,
+        regionPrefix: String? = null
+    ): List<Pair<String, ManagedChild>> {
         val children = childrenById ?: return emptyList()
         val removed = children
-            .filter { (id, managed) -> !managed.collectionManaged && !id.startsWith(generatedChildIdPrefix) && id !in keys }
+            .filter { (id, managed) ->
+                !managed.collectionManaged && !id.startsWith(generatedChildIdPrefix) && when {
+                    regionPrefix != null -> id.startsWith(regionPrefix) && id !in keys
+                    id.startsWith(renderRegionIdPrefix) -> false
+                    else -> id !in keys
+                }
+            }
             .map { (id, managed) -> id to managed }
         removed.forEach { (id, managed) ->
             if (children[id] === managed) {
