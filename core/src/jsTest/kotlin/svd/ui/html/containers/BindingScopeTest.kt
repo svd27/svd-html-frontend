@@ -9,6 +9,7 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
+import svd.ui.html.getManagedChildKey
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -40,7 +41,9 @@ class BindingScopeTest : FunSpec({
         }
 
         root.element.children.length shouldBe 4
-        firstRegion.id shouldNotBe secondRegion.id
+        firstRegion.id shouldBe "shared-child"
+        secondRegion.id shouldBe "shared-child"
+        firstRegion.element.getManagedChildKey() shouldNotBe secondRegion.element.getManagedChildKey()
         firstRegion.element.textContent shouldBe "first updated"
         secondRegion.element.textContent shouldBe "second updated"
         root.element.textContent shouldBe "beforefirst updatedsecond updatedafter"
@@ -134,7 +137,9 @@ class BindingScopeTest : FunSpec({
         }
 
         root.element.children.length shouldBe 4
-        firstItem.id shouldNotBe secondItem.id
+        firstItem.id shouldBe "shared-item"
+        secondItem.id shouldBe "shared-item"
+        firstItem.element.getManagedChildKey() shouldNotBe secondItem.element.getManagedChildKey()
         firstItem.element.textContent shouldBe "first updated"
         secondItem.element.textContent shouldBe "second updated"
         root.element.textContent shouldBe "beforefirst updatedsecond updatedafter"

@@ -65,10 +65,10 @@ class ContainerBindingsTest : FunSpec({
             root = this
             div(id = "static-before") { +"before" }
             bind(firstViewModel) { state ->
-                firstRegion = div(id = "first-region") { +state.value }
+                firstRegion = div(id = "shared-region") { +state.value }
             }
             bind(secondViewModel) { state ->
-                secondRegion = div(id = "second-region") { +state.value }
+                secondRegion = div(id = "shared-region") { +state.value }
             }
             div(id = "static-after") { +"after" }
         }
@@ -81,14 +81,17 @@ class ContainerBindingsTest : FunSpec({
 
         root.element.children.length shouldBe 4
         root.element.children.item(0)?.getAttribute("data-svd-id") shouldBe "static-before"
-        root.element.children.item(1)?.getAttribute("data-svd-id") shouldBe firstRegion.id
-        root.element.children.item(2)?.getAttribute("data-svd-id") shouldBe secondRegion.id
+        root.element.children.item(1)?.getAttribute("data-svd-id") shouldBe "shared-region"
+        root.element.children.item(2)?.getAttribute("data-svd-id") shouldBe "shared-region"
+        firstRegion.id shouldBe "shared-region"
+        secondRegion.id shouldBe "shared-region"
         root.element.children.item(3)?.getAttribute("data-svd-id") shouldBe "static-after"
         firstRegion.element.textContent shouldBe "first updated"
         secondRegion.element.textContent shouldBe "second updated"
 
         document.body.removeChild(host.element)
     }
+
 
     test("can omit the current state when binding and still render later updates") {
         val viewModel = TestViewModel()

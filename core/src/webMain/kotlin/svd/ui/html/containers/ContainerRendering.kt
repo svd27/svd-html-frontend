@@ -1,6 +1,6 @@
 package svd.ui.html.containers
 
-import svd.ui.html.getChildId
+import svd.ui.html.getManagedChildKey
 import web.dom.Node
 import web.dom.document
 
@@ -128,7 +128,7 @@ internal fun Container<*>.clearManagedContentInternal() {
 internal fun Container<*>.reorderManagedChildren(orderedChildren: List<Container<*>>) {
     val currentLifecycle = lifecycle
     val orderedIds = orderedChildren.map { child ->
-        val id = requireNotNull(child.element.getChildId()) { "A reordered child must have a managed child ID" }
+        val id = requireNotNull(child.element.getManagedChildKey()) { "A reordered child must have a managed child ID" }
         require(currentLifecycle?.child(id) === child) { "A reordered child must be managed by this container" }
         id
     }
