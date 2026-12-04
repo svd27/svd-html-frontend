@@ -17,7 +17,9 @@ fun <C : Container<*>, Inputs : Any, Events : Any, State : Any> C.bind(
     emitInitialState: Boolean,
     changes: C.(State) -> Unit
 ) {
-    bindValuesInRegion(viewModel.states(emitInitialState)) { state ->
+    val values = viewModel.states(emitInitialState)
+    val role = bindingRoleForRender(ViewModelBindingRole(viewModel, emitInitialState), values)
+    bindValuesInRegion(values, role) { state ->
         changes(state)
     }
 }
@@ -94,6 +96,16 @@ private fun <Inputs : Any, Events : Any, State : Any> BallastViewModel<Inputs, E
 ): Flow<State> = observeStates().let { if (emitInitialState) it else it.drop(1) }
 
 private object ValueBindingRole
+
+private class ViewModelBindingRole(
+    private val viewModel: BallastViewModel<*, *, *>,
+    private val emitInitialState: Boolean
+) {
+    override fun equals(other: Any?): Boolean =
+        other is ViewModelBindingRole && viewModel === other.viewModel && emitInitialState == other.emitInitialState
+
+    override fun hashCode(): Int = 31 * viewModel.hashCode() + emitInitialState.hashCode()
+}
 
 private class StateValueBinding<Inputs : Any, Events : Any, State : Any>(
     private val scope: CoroutineScope,

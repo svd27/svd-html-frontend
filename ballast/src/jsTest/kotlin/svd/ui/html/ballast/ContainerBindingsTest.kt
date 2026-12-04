@@ -13,6 +13,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import svd.ui.html.Application
 import svd.ui.html.containers.*
@@ -88,6 +89,36 @@ class ContainerBindingsTest : FunSpec({
         root.element.children.item(3)?.getAttribute("data-svd-id") shouldBe "static-after"
         firstRegion.element.textContent shouldBe "first updated"
         secondRegion.element.textContent shouldBe "second updated"
+
+        document.body.removeChild(host.element)
+    }
+
+    test("nested ViewModel bindings refresh with the current state when the parent rerenders") {
+        val parentViewModel = TestViewModel()
+        val nestedViewModel = TestViewModel()
+        val firstNestedValues = mutableListOf<String>()
+        val secondNestedValues = mutableListOf<String>()
+        val host = mountApplication {
+            bind(parentViewModel) {
+                div(id = "nested-bind-owner") {
+                    bind(nestedViewModel) { state -> firstNestedValues += state.value }
+                    bind(nestedViewModel) { state -> secondNestedValues += state.value }
+                }
+            }
+        }
+        awaitBrowserEventLoop()
+        firstNestedValues shouldContainExactly listOf("initial")
+        secondNestedValues shouldContainExactly listOf("initial")
+
+        parentViewModel.send(TestInput.SetOtherValue("parent updated"))
+        awaitBrowserEventLoop()
+        firstNestedValues shouldContainExactly listOf("initial", "initial")
+        secondNestedValues shouldContainExactly listOf("initial", "initial")
+
+        nestedViewModel.send(TestInput.SetValue("nested updated"))
+        awaitBrowserEventLoop()
+        firstNestedValues shouldContainExactly listOf("initial", "initial", "nested updated")
+        secondNestedValues shouldContainExactly listOf("initial", "initial", "nested updated")
 
         document.body.removeChild(host.element)
     }
@@ -570,7 +601,7 @@ private class TestViewModel : BallastViewModel<TestInput, TestEvent, TestState> 
     val handledInputs = mutableListOf<TestInput>()
     var inputGate: CompletableDeferred<Unit>? = null
 
-    override fun observeStates(): StateFlow<TestState> = state
+    override fun observeStates(): StateFlow<TestState> = state.asStateFlow()
 
     override fun trySend(element: TestInput) = unusedInputChannel.trySend(Unit)
 
