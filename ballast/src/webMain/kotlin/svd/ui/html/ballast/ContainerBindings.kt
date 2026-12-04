@@ -17,8 +17,8 @@ fun <C : Container<*>, Inputs : Any, Events : Any, State : Any> C.bind(
     emitInitialState: Boolean,
     changes: C.(State) -> Unit
 ) {
-    bindValues(viewModel.states(emitInitialState)) { state ->
-        renderBindingPass { changes(state) }
+    bindValuesInRegion(viewModel.states(emitInitialState)) { state ->
+        changes(state)
     }
 }
 

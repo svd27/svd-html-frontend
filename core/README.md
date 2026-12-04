@@ -12,6 +12,8 @@ The unary `+` text DSL appends a text node at that point in the content. During 
 
 `bindValues` and related Flow bindings are lifecycle-bound to their container. Reinstalling a binding with the same role refreshes its applier rather than adding a second collector. Event handlers declared through `onEvent { ... }` or `onClick` are reconciled during renders, so rerendering a control refreshes its handler instead of stacking listeners. Flow-style event APIs such as `clickedFlow()` are cold flows; each collector adds a DOM listener that is removed when collection stops. Because an unowned collector would stack listeners on every collection, these flows check their collecting context and throw unless it is owned — a reconciled binding such as `bindValues` or `bindTo`, or a container's own component scope, qualifies; a bare `GlobalScope`, ViewModel scope, or ad-hoc scope does not.
 
+Use `bindValuesInRegion` when a flow renders sibling content that should update independently of other content in the same container. It gives the binding a comment-bounded DOM range and its own reconciliation scope without adding an HTML wrapper; static siblings and other regions remain untouched.
+
 `bindItems` renders a `Flow<Collection<T>>` into a managed region. It reuses item containers by unique key, updates and reorders retained rows, and disposes rows whose keys disappear. Install a collection binding once on a container, outside a render block that may run repeatedly; re-installing it is rejected. Its item render block can be rerun for retained items, so use the reconciled APIs there for handlers and value bindings.
 
 ## Navigation

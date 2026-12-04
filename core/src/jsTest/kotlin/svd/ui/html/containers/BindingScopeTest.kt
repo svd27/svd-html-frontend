@@ -3,11 +3,214 @@
 package svd.ui.html.containers
 
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.assertions.nondeterministic.eventually
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 class BindingScopeTest : FunSpec({
+    test("value regions isolate equal child keys and preserve static siblings") {
+        val root = Div()
+        root.provideCoroutineScope(CoroutineScope(currentCoroutineContext()))
+        val firstValues = MutableStateFlow("first initial")
+        val secondValues = MutableStateFlow("second initial")
+        lateinit var firstRegion: Div
+        lateinit var secondRegion: Div
+
+        root.div(id = "static-before") { +"before" }
+        root.bindValuesInRegion(firstValues) { value ->
+            firstRegion = div(id = "shared-child") { +value }
+        }
+        root.bindValuesInRegion(secondValues) { value ->
+            secondRegion = div(id = "shared-child") { +value }
+        }
+        root.div(id = "static-after") { +"after" }
+
+        eventually(5.seconds) {
+            root.element.textContent shouldBe "beforefirst initialsecond initialafter"
+        }
+        firstValues.value = "first updated"
+        secondValues.value = "second updated"
+        eventually(5.seconds) {
+            root.element.textContent shouldBe "beforefirst updatedsecond updatedafter"
+        }
+
+        root.element.children.length shouldBe 4
+        firstRegion.id shouldNotBe secondRegion.id
+        firstRegion.element.textContent shouldBe "first updated"
+        secondRegion.element.textContent shouldBe "second updated"
+        root.element.textContent shouldBe "beforefirst updatedsecond updatedafter"
+
+        root.dispose()
+        root.element.textContent shouldBe "beforeafter"
+    }
+
+    test("setText within a value region leaves sibling regions intact") {
+        val root = Div()
+        root.provideCoroutineScope(CoroutineScope(currentCoroutineContext()))
+        val firstValues = MutableStateFlow("first initial")
+        val secondValues = MutableStateFlow("second initial")
+        root.div(id = "static-before") { +"before" }
+        root.bindValuesInRegion(firstValues) { setText(it) }
+        root.bindValuesInRegion(secondValues) { setText(it) }
+        root.div(id = "static-after") { +"after" }
+
+        eventually(5.seconds) {
+            root.element.textContent shouldBe "beforefirst initialsecond initialafter"
+        }
+        firstValues.value = "first updated"
+        eventually(5.seconds) {
+            root.element.textContent shouldBe "beforefirst updatedsecond initialafter"
+        }
+        root.dispose()
+    }
+
+    test("clearing a parent region permits its nested binding to be reinstalled") {
+        val root = Div()
+        root.provideCoroutineScope(CoroutineScope(currentCoroutineContext()))
+        val parentValues = MutableStateFlow(0)
+        val childValues = MutableStateFlow("child initial")
+        root.div(id = "static-before") { +"before" }
+        root.bindValuesInRegion(parentValues, role = "parent") { value ->
+            setText("parent $value")
+            bindValuesInRegion(childValues, role = "child") { childValue ->
+                div(id = "child") { +childValue }
+            }
+        }
+        root.div(id = "static-after") { +"after" }
+
+        eventually(5.seconds) { root.element.textContent shouldBe "beforeparent 0child initialafter" }
+        parentValues.value = 1
+        eventually(5.seconds) { root.element.textContent shouldBe "beforeparent 1child initialafter" }
+        childValues.value = "child updated"
+        eventually(5.seconds) { root.element.textContent shouldBe "beforeparent 1child updatedafter" }
+        root.dispose()
+    }
+
+    test("collection bindings stay inside their value region") {
+        val root = Div()
+        root.provideCoroutineScope(CoroutineScope(currentCoroutineContext()))
+        val firstItems = MutableStateFlow(listOf("first initial"))
+        val secondItems = MutableStateFlow(listOf("second initial"))
+        lateinit var firstItem: Div
+        lateinit var secondItem: Div
+
+        root.div(id = "static-before") { +"before" }
+        root.bindValuesInRegion(MutableStateFlow(Unit), role = "first-region") {
+            bindItems(
+                items = firstItems,
+                key = { it },
+                wrap = { Div(id = "shared-item") },
+                renderItem = { item ->
+                    firstItem = this
+                    +item
+                }
+            )
+        }
+        root.bindValuesInRegion(MutableStateFlow(Unit), role = "second-region") {
+            bindItems(
+                items = secondItems,
+                key = { it },
+                wrap = { Div(id = "shared-item") },
+                renderItem = { item ->
+                    secondItem = this
+                    +item
+                }
+            )
+        }
+        root.div(id = "static-after") { +"after" }
+
+        eventually(5.seconds) {
+            root.element.textContent shouldBe "beforefirst initialsecond initialafter"
+        }
+        firstItems.value = listOf("first updated")
+        secondItems.value = listOf("second updated")
+        eventually(5.seconds) {
+            root.element.textContent shouldBe "beforefirst updatedsecond updatedafter"
+        }
+
+        root.element.children.length shouldBe 4
+        firstItem.id shouldNotBe secondItem.id
+        firstItem.element.textContent shouldBe "first updated"
+        secondItem.element.textContent shouldBe "second updated"
+        root.element.textContent shouldBe "beforefirst updatedsecond updatedafter"
+
+        root.dispose()
+    }
+
+    test("value regions retain declaration order across rerenders and failed passes") {
+        val root = Div()
+        root.provideCoroutineScope(CoroutineScope(currentCoroutineContext()))
+        val values = MutableStateFlow("initial")
+
+        fun render() {
+            root.renderBindingPass {
+                root.div(id = "before") { +"before" }
+                root.bindValuesInRegion(values, role = "dynamic") { value ->
+                    div(id = "dynamic") { +value }
+                }
+                root.div(id = "after") { +"after" }
+            }
+        }
+
+        render()
+        eventually(5.seconds) {
+            root.element.textContent shouldBe "beforeinitialafter"
+        }
+
+        render()
+        eventually(5.seconds) {
+            root.element.textContent shouldBe "beforeinitialafter"
+        }
+
+        shouldThrow<IllegalStateException> {
+            root.renderBindingPass {
+                root.bindValuesInRegion(MutableStateFlow("failed"), role = "failed") { value ->
+                    div(id = "failed") { +value }
+                }
+                error("render failed")
+            }
+        }
+        root.element.textContent shouldBe "beforeinitialafter"
+        root.element.childNodes.length shouldBe 6
+
+        root.dispose()
+    }
+
+    test("omitting a value region disposes only its content and collector") {
+        val root = Div()
+        root.provideCoroutineScope(CoroutineScope(currentCoroutineContext()))
+        val values = MutableStateFlow("active")
+
+        fun render(includeRegion: Boolean) {
+            root.renderBindingPass {
+                root.div(id = "before") { +"before" }
+                if (includeRegion) {
+                    root.bindValuesInRegion(values, role = "removable") { value ->
+                        div(id = "dynamic") { +value }
+                    }
+                }
+                root.div(id = "after") { +"after" }
+            }
+        }
+
+        render(includeRegion = true)
+        eventually(5.seconds) { root.element.textContent shouldBe "beforeactiveafter" }
+        render(includeRegion = false)
+        eventually(5.seconds) { root.element.textContent shouldBe "beforeafter" }
+
+        values.value = "after removal"
+        repeat(10) {
+            delay(10.milliseconds)
+            root.element.textContent shouldBe "beforeafter"
+        }
+        root.dispose()
+    }
+
     test("render passes reuse bindings, preserve failed passes, and dispose omitted controls") {
         val root = Div()
         val parentJob = currentCoroutineContext()[Job]

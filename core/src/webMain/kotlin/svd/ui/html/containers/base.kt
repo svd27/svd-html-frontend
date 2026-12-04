@@ -40,6 +40,8 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
     internal var lifecycle: ContainerLifecycle? = null
     private var disposed = false
     internal var managedParent: Container<*>? = null
+    internal var activeBindingRegion: BindingRegion? = null
+    internal val bindingRegions = mutableSetOf<BindingRegion>()
     internal var activeRenderKeys: MutableList<String>? = null
     internal var activeRenderEntries: MutableList<ManagedRenderEntry>? = null
     internal var keyedRenderAnchor: Node? = null
@@ -86,7 +88,8 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
             return
         }
 
-        val textNodeId = "$renderTextIdPrefix${renderTextNodeCounter++}"
+        val textNodeId = activeBindingRegion?.textKey(renderTextNodeCounter++)
+            ?: "$renderTextIdPrefix${renderTextNodeCounter++}"
         require(renderEntries.none { it.key == textNodeId }) {
             "A rendered text node with ID $textNodeId was rendered more than once"
         }
@@ -100,14 +103,21 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
 
     private fun prepareForAdd() {
         if (addPolicy == AddPolicy.REMOVE) {
-            clearManagedContentInternal()
-            element.textContent = ""
+            val region = activeBindingRegion
+            if (region == null) {
+                clearManagedContentInternal()
+                element.textContent = ""
+            } else {
+                region.clearManagedContent()
+            }
         }
     }
 
     internal fun <T : Container<*>> add(child: T, init: T.() -> Unit): T {
         val childId = child.id
-        val existing = childId.takeIf { it.isNotBlank() }?.let { lifecycle?.child(it) }
+        val lookupKey = childId.takeIf { it.isNotBlank() }
+            ?.let { activeBindingRegion?.childKey(it) ?: it }
+        val existing = lookupKey?.let { lifecycle?.child(it) }
         if (existing != null && existing !== child) {
             check(child.element.parentNode == null) { "A container with a duplicate managed ID must not already be attached" }
             child.dispose()
@@ -123,7 +133,7 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
     ): C {
         val explicitKey = id.takeIf { it.isNotBlank() }
         val renderKeys = activeRenderKeys
-        val key = when {
+        val renderKey = when {
             explicitKey != null -> {
                 require(!isReservedChildId(explicitKey)) {
                     "Managed child IDs using reserved internal prefixes are not allowed"
@@ -133,6 +143,7 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
             renderKeys != null -> "$renderChildIdPrefix${renderChildIdCounter++}"
             else -> null
         }
+        val key = renderKey?.let { activeBindingRegion?.childKey(it) ?: it }
         if (key != null) {
             if (renderKeys != null) {
                 require(key !in renderKeys) { "A managed child with key $key was rendered more than once" }
@@ -174,7 +185,12 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
         return child
     }
 
-    internal fun addBefore(child: Container<*>, anchor: Node, init: () -> Unit) {
+    internal fun addBefore(
+        child: Container<*>,
+        anchor: Node,
+        region: BindingRegion? = null,
+        init: () -> Unit
+    ) {
         check(anchor.parentNode == element) { "The collection anchor is no longer attached to its container" }
         check(child.element.parentNode == null) {
             "A collection wrapper must not already be attached; wrap must create a new detached container " +
@@ -183,10 +199,11 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
         val requestedId = child.id.takeIf { it.isNotBlank() }
         if (requestedId != null) {
             require(!isReservedChildId(requestedId)) {
-                "Managed child IDs starting with $generatedChildIdPrefix or $renderChildIdPrefix are reserved"
+                "Managed child IDs using reserved internal prefixes are not allowed"
             }
         }
-        val id = requestedId ?: "$generatedChildIdPrefix${nextChildId++}"
+        val id = requestedId?.let { region?.childKey(it) ?: it }
+            ?: "$generatedChildIdPrefix${nextChildId++}"
         if (lifecycle?.child(id) != null) {
             child.dispose()
             error("A managed child with ID $id already exists")
@@ -224,8 +241,13 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
     fun reorderChildren(orderedChildren: List<Container<*>>) = reorderManagedChildren(orderedChildren)
 
     fun setText(text: String) {
-        clearManagedContentInternal()
-        element.textContent = text
+        val region = activeBindingRegion
+        if (region == null) {
+            clearManagedContentInternal()
+            element.textContent = text
+        } else {
+            region.setText(text)
+        }
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -273,6 +295,7 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
     internal fun nearestBindingScopeOrCreate(): BindingScope {
         var current: Container<*>? = this
         while (current != null) {
+            current.activeBindingRegion?.let { return it.bindingScope }
             current.lifecycle?.existingBindingScope()?.let { return it }
             current = current.managedParent
         }
@@ -282,6 +305,7 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
     internal fun activeBindingPassForDescendants(): BindingPass? {
         var current: Container<*>? = this
         while (current != null) {
+            current.activeBindingRegion?.let { return it.bindingScope.activePass }
             current.lifecycle?.existingBindingScope()?.let { return it.activePass }
             current = current.managedParent
         }
@@ -305,11 +329,13 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
         var bindingOwner: Container<*>? = this
         while (bindingOwner != null) {
             bindingOwner.lifecycle?.existingBindingScope()?.removeControl(this)
+            bindingOwner.bindingRegions.toList().forEach { it.bindingScope.removeControl(this) }
             bindingOwner = bindingOwner.managedParent
         }
         val state = lifecycle
-        lifecycle = null
         state?.dispose()
+        bindingRegions.toList().forEach { it.dispose() }
+        lifecycle = null
         keyedRenderAnchor = null
         activeRenderKeys = null
         activeRenderEntries = null
