@@ -22,6 +22,16 @@ fun Container<*>.addClass(vararg className: String) =
 fun Container<*>.removeClass(vararg className: String) =
     className.forEach { element.classList.remove(it.toJsString().unsafeCast<ClassName>()) }
 
+/** Sets a browser-native tooltip on this container. A null or blank value removes the tooltip. */
+fun Container<*>.tooltip(text: String?) {
+    val tooltipText = text?.takeIf(String::isNotBlank)
+    if (tooltipText.isNullOrBlank()) {
+        element.removeAttribute("title")
+    } else {
+        element.setAttribute("title", tooltipText)
+    }
+}
+
 val Container<*>.data : DOMStringMap
   get() = element.dataset
 
