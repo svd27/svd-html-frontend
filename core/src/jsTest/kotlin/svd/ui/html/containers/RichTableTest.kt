@@ -233,8 +233,8 @@ class RichTableTest : FunSpec({
             table.refresh()
             runCurrent()
 
-            table.hasClass("svd-rich-table") shouldBe true
-            table.table.hasClass("svd-rich-table__table") shouldBe true
+            table.hasClass("richtable") shouldBe true
+            table.table.element.tagName shouldBe "TABLE"
 
             val sortControl = table.element.querySelector("[data-sort-control-for=\"name\"]")
                 ?.unsafeCast<HTMLElement>() ?: error("Sortable header control was not rendered")

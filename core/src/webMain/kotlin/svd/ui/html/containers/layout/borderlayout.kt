@@ -7,72 +7,67 @@ import web.html.HTMLElement
 
 class AppLayout(id: String = "") : Container<HTMLDivElement>(Tag.Div, id) {
     init {
-        addClass("svd-app-layout")
+        addClass("applayout")
     }
 
     fun header(init: Header.() -> Unit = {}): Header =
         add("header", Header::class, ::Header) {
-            addClass("svd-app-layout__header")
             init()
         }
 
     fun startAside(init: Aside.() -> Unit = {}): Aside =
         add("start", Aside::class, ::Aside) {
-            addClass("svd-app-layout__start")
+            addClass("start")
             init()
         }
 
     fun main(init: Main.() -> Unit = {}): Main =
         add("main", Main::class, ::Main) {
-            addClass("svd-app-layout__main")
             init()
         }
 
     fun endAside(init: Aside.() -> Unit = {}): Aside =
         add("end", Aside::class, ::Aside) {
-            addClass("svd-app-layout__end")
+            addClass("end")
             init()
         }
 
     fun footer(init: Footer.() -> Unit = {}): Footer =
         add("footer", Footer::class, ::Footer) {
-            addClass("svd-app-layout__footer")
             init()
         }
 }
 
 class BorderLayout(id: String = "") : Container<HTMLElement>(Tag.Article, id) {
     init {
-        addClass("svd-border-layout")
+        addClass("borderlayout")
     }
 
     fun header(init: Header.() -> Unit = {}): Header =
         add("header", Header::class, ::Header) {
-            addClass("svd-border-layout__header")
             init()
         }
 
     fun startAside(init: Aside.() -> Unit = {}): Aside =
         add("start", Aside::class, ::Aside) {
-            addClass("svd-border-layout__start")
+            addClass("start")
             init()
         }
 
     fun center(init: Section.() -> Unit = {}): Section =
         add("center", Section::class, ::Section) {
-            addClass("svd-border-layout__center")
+            addClass("center")
             init()
         }
 
     fun endAside(init: Aside.() -> Unit = {}): Aside =
         add("end", Aside::class, ::Aside) {
-            addClass("svd-border-layout__end")
+            addClass("end")
             init()
         }
 
     fun footer(init: Footer.() -> Unit = {}): Footer =
         add("footer", Footer::class, ::Footer) {
-            addClass("svd-border-layout__footer")
             init()
         }
 }

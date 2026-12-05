@@ -55,7 +55,6 @@ class Navigation<Key : Any> internal constructor(id: String, ariaLabel: String) 
         render {
             groups.forEachIndexed { groupIndex, group ->
                 ul(id = "group-$groupIndex") {
-                    addClass("svd-navigation__group")
                     if (group.className.isNotBlank()) addClass(group.className)
                     group.ariaLabel?.let { element.setAttribute("aria-label", it) }
 

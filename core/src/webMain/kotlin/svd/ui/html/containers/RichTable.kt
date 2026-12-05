@@ -289,8 +289,7 @@ class RichTable<T, ID : Any>(
         get() = selectedItemValue
 
     init {
-        addClass("svd-rich-table")
-        table.addClass("svd-rich-table__table")
+        addClass("richtable")
         require(config.caption.isNotBlank()) { "A rich table caption must not be blank" }
         require(this.columns.isNotEmpty()) { "A rich table must have at least one column" }
         require(this.columns.map(RichTableColumn<T>::key).distinct().size == this.columns.size) {

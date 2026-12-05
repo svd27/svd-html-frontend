@@ -37,13 +37,13 @@ val nav = navigation(
 )
 ```
 
-Use `NavigationGroup` for separate lists inside one navigation component. Groups can have their own CSS class and optional non-link content in a list item, for example a theme control alongside page links. Core navigation has no dependency on a ViewModel; the optional Ballast adapter is described in the [Ballast guide](../ballast/README.md).
+Use `NavigationGroup` for separate lists inside one navigation component. Each group is a `<ul>`; set `className` when a group needs a custom CSS selector. Groups can also include optional non-link content in a list item, for example a theme control alongside page links. Core navigation has no dependency on a ViewModel; the optional Ballast adapter is described in the [Ballast guide](../ballast/README.md).
 
 Call `Navigation.update(groups, selectedKey)` to replace the groups after construction. Existing managed children are reconciled, removed links are disposed, and the optional selected key updates `aria-current`; this supports state-driven navigation such as provider-specific commands.
 
 ## Layouts and themes
 
-`AppLayout` provides a page root with header, start/end aside, main, and footer regions. `BorderLayout` provides an article with header, start/end aside, center section, and footer. The optional `svd-layout.css` stylesheet supplies a responsive CSS Grid layout. It is not injected automatically: serve and link it from the host page. Keep region builder order aligned with reading and keyboard order, and provide accessible names for complementary asides.
+`AppLayout` provides a page root with header, start/end aside, main, and footer regions. `BorderLayout` provides an article with header, start/end aside, center section, and footer. The optional `svd-layout.css` stylesheet supplies a responsive CSS Grid layout using the semantic `.applayout` and `.borderlayout` roots, native region elements, and `.start`, `.end`, and `.center` position classes. It is not injected automatically: serve and link it from the host page. Keep region builder order aligned with reading and keyboard order, and provide accessible names for complementary asides.
 
 `Theme.mode` controls the document root theme. It defaults to `ThemeMode.SYSTEM`; `LIGHT` and `DARK` set the root `data-theme` and update `color-scheme` for stylesheets that use those conventions:
 
@@ -134,6 +134,6 @@ Provider page indexes are zero-based; the visible page number is one-based. Mark
 
 Use the typed `checkbox` builder for controls that expose a Boolean `checked` property. It can be combined with `form.onSubmit` to submit role or preference selections.
 
-The optional `richtable.css` provides table, sorting, editing, and paging styles. Link it from the host page; it is not injected automatically. It uses Pico theme tokens when available and system colors otherwise, and exposes `--svd-rich-table-*` custom properties for application overrides.
+The optional `richtable.css` provides table, sorting, editing, and paging styles. Link it from the host page; it is not injected automatically. The component uses a `.richtable` root and styles its direct child `<table>`. It uses Pico theme tokens when available and system colors otherwise, and exposes `--svd-rich-table-*` custom properties for application overrides.
 
 The event DSL includes `doubleClick`, `pointerDown`, `pointerUp`, and `pointerCancel` handlers. The `Tag` API and generic `tag(Tag.X)` builder are available for HTML elements without a dedicated convenience function.

@@ -62,7 +62,7 @@ class NavigationTest : FunSpec({
                 selectedKey = "home",
             )
 
-            navigation.element.querySelectorAll("ul.svd-navigation__group").length shouldBe 2
+            navigation.element.querySelectorAll(":scope > ul").length shouldBe 2
             navigation.element.querySelector("ul.main-links > li > a[href='#home']")
                 ?.getAttribute("aria-current") shouldBe "page"
             navigation.element.querySelector("ul.end-group")?.getAttribute("aria-label") shouldBe "Display settings"
@@ -95,7 +95,7 @@ class NavigationTest : FunSpec({
                 selectedKey = "models",
             )
 
-            navigation.element.querySelectorAll("ul.svd-navigation__group").length shouldBe 2
+            navigation.element.querySelectorAll(":scope > ul").length shouldBe 2
             navigation.element.querySelector("a[href='#models']")?.getAttribute("aria-current") shouldBe "page"
             navigation.element.querySelector("a[href='#models']")!!.dispatchEvent(Event(clickEventType))
             runCurrent()

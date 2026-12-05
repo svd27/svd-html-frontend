@@ -34,18 +34,15 @@ class LayoutTest : FunSpec({
         }
 
         layout.element.tagName shouldBe "DIV"
-        layout.hasClass("svd-app-layout") shouldBe true
+        layout.hasClass("applayout") shouldBe true
         header.element.tagName shouldBe "HEADER"
-        header.hasClass("svd-app-layout__header") shouldBe true
         start.element.tagName shouldBe "ASIDE"
         start.element.getAttribute("aria-label") shouldBe "Primary navigation"
-        start.hasClass("svd-app-layout__start") shouldBe true
+        start.hasClass("start") shouldBe true
         main.element.tagName shouldBe "MAIN"
-        main.hasClass("svd-app-layout__main") shouldBe true
         end.element.tagName shouldBe "ASIDE"
-        end.hasClass("svd-app-layout__end") shouldBe true
+        end.hasClass("end") shouldBe true
         footer.element.tagName shouldBe "FOOTER"
-        footer.hasClass("svd-app-layout__footer") shouldBe true
 
         layout.dispose()
     }
@@ -64,10 +61,10 @@ class LayoutTest : FunSpec({
         appMain.element.tagName shouldBe "MAIN"
         appMain.element.parentNode shouldBe appLayout.element
         borderLayout.element.tagName shouldBe "ARTICLE"
-        borderLayout.hasClass("svd-border-layout") shouldBe true
+        borderLayout.hasClass("borderlayout") shouldBe true
         articleHeader.element.tagName shouldBe "HEADER"
         articleCenter.element.tagName shouldBe "SECTION"
-        articleCenter.hasClass("svd-border-layout__center") shouldBe true
+        articleCenter.hasClass("center") shouldBe true
         articleCenter.element.parentNode shouldBe borderLayout.element
         appMain.element.tagName shouldBe appLayout.element.children.item(0)?.tagName
         appMain shouldBeSameInstanceAs appLayout.main()
@@ -102,8 +99,8 @@ class LayoutTest : FunSpec({
         reusedMain.element.textContent shouldBe "Updated"
         footer.element.parentNode shouldBe null
         layout.element.children.length shouldBe 2
-        layout.element.children.item(0)?.getAttribute("class") shouldBe "svd-app-layout__main"
-        layout.element.children.item(1)?.getAttribute("class") shouldBe "svd-app-layout__header"
+        layout.element.children.item(0)?.tagName shouldBe "MAIN"
+        layout.element.children.item(1)?.tagName shouldBe "HEADER"
 
         layout.dispose()
     }
