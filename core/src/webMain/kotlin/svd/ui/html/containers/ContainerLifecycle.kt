@@ -18,7 +18,8 @@ internal fun isReservedChildId(id: String): Boolean =
 internal class ManagedChild(
     val container: Container<*>,
     initialize: () -> Unit,
-    val collectionManaged: Boolean
+    val collectionManaged: Boolean,
+    val imperativeManaged: Boolean,
 ) {
     private var initialize: (() -> Unit)? = initialize
 
@@ -49,11 +50,12 @@ internal class ContainerLifecycle {
         id: String,
         container: Container<*>,
         initialize: () -> Unit,
-        collectionManaged: Boolean = false
+        collectionManaged: Boolean = false,
+        imperativeManaged: Boolean = false,
     ) {
         val children = childrenById ?: linkedMapOf<String, ManagedChild>().also { childrenById = it }
         check(id !in children) { "A managed child with ID $id already exists" }
-        children[id] = ManagedChild(container, initialize, collectionManaged)
+        children[id] = ManagedChild(container, initialize, collectionManaged, imperativeManaged)
     }
 
     fun initializeChild(id: String, element: HTMLElement) {
@@ -108,6 +110,8 @@ internal class ContainerLifecycle {
 
     fun isCollectionManaged(id: String): Boolean = childrenById?.get(id)?.collectionManaged == true
 
+    fun isImperativeManaged(id: String): Boolean = childrenById?.get(id)?.imperativeManaged == true
+
     fun removeKeyedChildrenExcept(
         keys: Set<String>,
         regionPrefix: String? = null
@@ -115,11 +119,14 @@ internal class ContainerLifecycle {
         val children = childrenById ?: return emptyList()
         val removed = children
             .filter { (id, managed) ->
-                !managed.collectionManaged && !id.startsWith(generatedChildIdPrefix) && when {
-                    regionPrefix != null -> id.startsWith(regionPrefix) && id !in keys
-                    id.startsWith(renderRegionIdPrefix) -> false
-                    else -> id !in keys
-                }
+                !managed.collectionManaged &&
+                    !managed.imperativeManaged &&
+                    !id.startsWith(generatedChildIdPrefix) &&
+                    when {
+                        regionPrefix != null -> id.startsWith(regionPrefix) && id !in keys
+                        id.startsWith(renderRegionIdPrefix) -> false
+                        else -> id !in keys
+                    }
             }
             .map { (id, managed) -> id to managed }
         removed.forEach { (id, managed) ->

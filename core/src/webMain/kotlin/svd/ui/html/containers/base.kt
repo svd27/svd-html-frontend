@@ -19,7 +19,8 @@ import web.html.HTMLElement
 import web.mutation.MutationObserver
 import kotlin.reflect.KClass
 
-open class Component(val node: Node)
+/** Base wrapper for a DOM node; [Container] adds HTML-specific managed content and lifecycle behavior. */
+open class NodeWrapper(val node: Node)
 
 enum class AddPolicy {
     APPEND,
@@ -27,7 +28,7 @@ enum class AddPolicy {
 }
 
 
-open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.create()) {
+open class Container<T : HTMLElement> internal constructor(tag: Tag<T>, id: String) : NodeWrapper(tag.create()) {
     @Suppress("UNCHECKED_CAST")
     val  element : T = super.node as T
 
@@ -129,7 +130,16 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
         id: String,
         containerType: KClass<out C>,
         create: () -> C,
-        init: C.() -> Unit
+        init: C.() -> Unit,
+    ): C = add(id, containerType, create, renderOnReuse = true, init = init)
+
+    internal fun <C : Container<*>> add(
+        id: String,
+        containerType: KClass<out C>,
+        create: () -> C,
+        renderOnReuse: Boolean,
+        init: C.() -> Unit,
+        imperativeManaged: Boolean = false,
     ): C {
         val explicitKey = id.takeIf { it.isNotBlank() }
         val renderKeys = activeRenderKeys
@@ -151,13 +161,16 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
                 activeRenderEntries?.add(ManagedRenderEntry.Child(key))
             }
             lifecycle?.child(key)?.let { existing ->
+                check(lifecycle?.isImperativeManaged(key) != true) {
+                    "A managed child with key $key is owned by a custom container"
+                }
                 check(lifecycle?.isCollectionManaged(key) != true) {
                     "A managed child with key $key is owned by a collection binding"
                 }
                 if (existing::class == containerType) {
                     @Suppress("UNCHECKED_CAST")
                     val reused = existing as C
-                    reused.render { reused.init() }
+                    if (renderOnReuse) reused.render { reused.init() }
                     return reused
                 }
                 if (explicitKey != null) {
@@ -167,23 +180,62 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
             }
         }
 
-        prepareForAdd()
+        if (!imperativeManaged) prepareForAdd()
         val child = create()
         val childId = key ?: "$generatedChildIdPrefix${nextChildId++}"
         child.element.addChildId(explicitKey ?: renderKey ?: childId)
         child.element.addManagedChildKey(childId)
         val state = lifecycleOrCreate()
-        val initialize = if (key == null) {
-            { child.init() }
-        } else {
-            { child.render { child.init() } }
+        val initialize = when {
+            key == null -> { { child.init() } }
+            renderOnReuse -> { { child.render { child.init() } } }
+            else -> { { child.init() } }
         }
-        state.addChild(childId, child, initialize)
+        state.addChild(childId, child, initialize, imperativeManaged = imperativeManaged)
         child.managedParent = this
         val anchor = if (renderKeys != null) ensureKeyedRenderAnchor() else null
         if (anchor == null) element.append(child.element) else element.insertBefore(child.element, anchor)
         if (key != null) state.initializeChild(childId, child.element)
         return child
+    }
+
+    internal fun imperativeChild(id: String): Container<*>? {
+        val currentLifecycle = lifecycle ?: return null
+        return currentLifecycle.child(id)?.takeIf { currentLifecycle.isImperativeManaged(id) }
+    }
+
+    internal fun <C : Container<*>> addImperativeChild(
+        id: String,
+        child: C,
+        allowDuringRender: Boolean = false,
+    ): C {
+        require(id.isNotBlank()) { "Managed child IDs must not be blank" }
+        require(!isReservedChildId(id)) { "Managed child IDs using reserved internal prefixes are not allowed" }
+        check(!isDisposed) { "A disposed container cannot own children" }
+        if (!allowDuringRender) {
+            check(activeRenderKeys == null) { "Custom container children cannot be added during a render pass" }
+        }
+        check(!child.isDisposed && child.managedParent == null && child.element.parentNode == null) {
+            "A custom container child must be a fresh, detached container"
+        }
+        check(lifecycle?.child(id) == null) { "A managed child with key $id already exists" }
+
+        return add(
+            id = id,
+            containerType = child::class,
+            create = { child },
+            renderOnReuse = false,
+            init = {},
+            imperativeManaged = true,
+        )
+    }
+
+    internal fun removeImperativeChild(id: String): Boolean {
+        check(activeRenderKeys == null) { "Custom container children cannot be removed during a render pass" }
+        if (lifecycle?.isImperativeManaged(id) != true) return false
+        val child = lifecycle?.child(id) ?: return false
+        removeManagedChild(child)
+        return true
     }
 
     internal fun addBefore(

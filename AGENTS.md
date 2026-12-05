@@ -7,10 +7,12 @@ library-specific direction.
 
 ## Documentation
 
-[`README.md`](README.md) is the entry point and links the per-module guides
-(`core/README.md`, `ballast/README.md`, `lucide/README.md`). These READMEs
-are the public documentation of the library — when a change alters a module's
-API or behavior, update the affected README in the same change.
+[`README.md`](README.md) is the gentle introduction and documentation hub.
+[`guide.md`](guide.md) contains core API usage, while [`architecture.md`](architecture.md)
+is the developer-facing home for implementation decisions. The module READMEs
+(`core/README.md`, `ballast/README.md`, `lucide/README.md`) describe module
+boundaries and integrations. Keep public API documentation current when a
+change alters a module's behavior.
 
 [`goals.md`](goals.md) records the library's architectural direction and
 suggested future integrations.

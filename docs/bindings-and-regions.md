@@ -1,10 +1,6 @@
-# Bindings, scopes, and regions — design decisions
+# Bindings, scopes, and regions — archived design notes
 
-This document records how reactive bindings work in `svd-html-*`, the two
-ownership concepts the implementation is built on, and the invariants that
-keep ordinary screen-and-navigation code correct without special helpers.
-It is a design document, not API documentation — usage lives in the module
-READMEs ([core](../core/README.md), [ballast](../ballast/README.md)).
+The canonical design discussion now lives in [Architecture and implementation notes](../architecture.md#bindings-scopes-and-regions). This historical copy is retained for existing links; make future edits in `architecture.md`.
 
 ## Mental model
 

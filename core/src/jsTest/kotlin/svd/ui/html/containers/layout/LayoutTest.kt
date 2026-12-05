@@ -73,6 +73,43 @@ class LayoutTest : FunSpec({
         borderLayout.dispose()
     }
 
+    test("BorderLayout reuses and exposes its dynamically managed regions") {
+        val layout = BorderLayout()
+        val center = layout.center { +"First" }
+
+        layout.getChild("center") shouldBeSameInstanceAs center
+        val reusedCenter = layout.center { +"Updated" }
+        reusedCenter shouldBeSameInstanceAs center
+        center.element.textContent shouldBe "Updated"
+
+        layout.removeChild("center") shouldBe true
+        layout.getChild("center") shouldBe null
+        center.isDisposed shouldBe true
+        layout.dispose()
+    }
+
+    test("StackLayout creates a vertical stack with managed dynamic children") {
+        val host = Div()
+        val stack = host.stackLayout("items")
+        val first = Div()
+        val second = Section()
+
+        stack.addChild("first", first)
+        stack.addChild("second", second)
+
+        stack.element.tagName shouldBe "DIV"
+        stack.hasClass("stacklayout") shouldBe true
+        stack.getChild("first") shouldBeSameInstanceAs first
+        stack.element.children.length shouldBe 2
+        first.element.parentNode shouldBe stack.element
+        second.element.parentNode shouldBe stack.element
+
+        stack.removeChild("first") shouldBe true
+        first.isDisposed shouldBe true
+        host.dispose()
+        second.isDisposed shouldBe true
+    }
+
     test("keyed regions are reused, reordered, and removed when omitted") {
         val layout = AppLayout()
         layout.provideCoroutineScope(CoroutineScope(currentCoroutineContext()))
