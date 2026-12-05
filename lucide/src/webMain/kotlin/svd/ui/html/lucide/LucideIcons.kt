@@ -97,6 +97,34 @@ object LucideIcons {
             <path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6.5 6.5 0 0 0 8.268 8.268c.344-.215.825-.003.803.401"></path>
         """.trimIndent(),
     )
+
+    val LogIn = LucideIcon(
+        name = "log-in",
+        elements = """
+            <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path>
+            <polyline points="10 17 15 12 10 7"></polyline>
+            <line x1="15" x2="3" y1="12" y2="12"></line>
+        """.trimIndent(),
+    )
+
+    val LogOut = LucideIcon(
+        name = "log-out",
+        elements = """
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+            <polyline points="16 17 21 12 16 7"></polyline>
+            <line x1="21" x2="9" y1="12" y2="12"></line>
+        """.trimIndent(),
+    )
+
+    val UserPlus = LucideIcon(
+        name = "user-plus",
+        elements = """
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+            <circle cx="9" cy="7" r="4"></circle>
+            <line x1="19" x2="19" y1="8" y2="14"></line>
+            <line x1="22" x2="16" y1="11" y2="11"></line>
+        """.trimIndent(),
+    )
 }
 
 /**

@@ -65,6 +65,18 @@ class LucideIconTest : FunSpec({
         moon.element.querySelectorAll("svg path").length shouldBe 1
     }
 
+    test("provides account action icons") {
+        val root = Div()
+
+        val logIn = root.lucideIcon(LucideIcons.LogIn)
+        val logOut = root.lucideIcon(LucideIcons.LogOut)
+        val userPlus = root.lucideIcon(LucideIcons.UserPlus)
+
+        logIn.element.querySelectorAll("svg path, svg polyline, svg line").length shouldBe 3
+        logOut.element.querySelectorAll("svg path, svg polyline, svg line").length shouldBe 3
+        userPlus.element.querySelectorAll("svg path, svg circle, svg line").length shouldBe 4
+    }
+
     test("rejects invalid icon dimensions and blank labels") {
         val root = Div()
 
