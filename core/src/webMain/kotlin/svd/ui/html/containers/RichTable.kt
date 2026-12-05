@@ -242,13 +242,14 @@ class RichTable<T, ID : Any>(
     private val pageIconRenderer = config.pageIconRenderer
     private val idToString = config.idToString
     private val onEdit = config.onEdit
-    private val onSelectionChange = config.onSelectionChange
+    var onSelectionChange: (T?) -> Unit = config.onSelectionChange
     private val onError = config.onError
     private val headerCellsByKey = linkedMapOf<String, TableHeaderCell>()
     private val sortControlsByKey = linkedMapOf<String, Span>()
     private val sortHeaderLabelsByKey = linkedMapOf<String, String>()
     private val sortIndicatorsByKey = linkedMapOf<String, Span>()
     private val rowsById = linkedMapOf<ID, TableRow>()
+    private val itemsById = linkedMapOf<ID, T>()
     private val selectableControlsById = linkedMapOf<ID, Div>()
     private var activeSortKey: SortKey? = null
     private var activeSortDirection = SortDirection.ASCENDING
@@ -450,6 +451,7 @@ class RichTable<T, ID : Any>(
     suspend fun updateRow(item: T): RichTable<T, ID> {
         val id = idOf(item)
         onEdit(item)
+        if (itemsById.containsKey(id)) itemsById[id] = item
         rowsById[id]?.let { row -> renderItem(row, id, item) }
         if (selectedRowId == id) selectedItemValue = item
         return this
@@ -496,6 +498,19 @@ class RichTable<T, ID : Any>(
             updateSelectionPresentation()
             onSelectionChange(null)
         }
+        return this
+    }
+
+    /**
+     * Applies [id] as the selected row without invoking [onSelectionChange]; use it to restore
+     * state-driven selection. The highlight applies immediately for visible rows and is applied
+     * again whenever the selected row appears on a later page.
+     */
+    fun select(id: ID?): RichTable<T, ID> {
+        if (selectedRowId == id) return this
+        selectedRowId = id
+        selectedItemValue = id?.let(itemsById::get)
+        updateSelectionPresentation()
         return this
     }
 
@@ -586,10 +601,12 @@ class RichTable<T, ID : Any>(
         totalItemsValue = page.totalItems
         totalPagesValue = page.totalPages
         rowsById.clear()
+        itemsById.clear()
         selectableControlsById.clear()
         bodySection.setText("")
         page.items.forEach { item ->
             val id = idOf(item)
+            itemsById[id] = item
             rowsById[id] = createRow(id, item)
             if (id == selectedRowId) selectedItemValue = item
         }

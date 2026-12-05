@@ -87,16 +87,23 @@ private fun Container<*>.reconcileManagedEntries(
         keyedRenderAnchor = null
     } else {
         val anchor = region?.ensureEndAnchor() ?: ensureKeyedRenderAnchor()
-        entries.forEach { entry ->
-            val node = when (entry) {
-                is ManagedRenderEntry.Child -> state?.child(entry.key)?.element
-                is ManagedRenderEntry.Text -> state?.renderedTextNode(entry.key)
+        var next: Node = anchor
+        entries.asReversed().forEach { entry ->
+            when (entry) {
                 is ManagedRenderEntry.Region -> {
-                    entry.region.moveBefore(anchor)
-                    return@forEach
+                    entry.region.moveBefore(next)
+                    next = entry.region.firstNode
                 }
-            } ?: return@forEach
-            element.insertBefore(node, anchor)
+                else -> {
+                    val node = when (entry) {
+                        is ManagedRenderEntry.Child -> state?.child(entry.key)?.element
+                        is ManagedRenderEntry.Text -> state?.renderedTextNode(entry.key)
+                        else -> null
+                    } ?: return@forEach
+                    if (node.nextSibling !== next) element.insertBefore(node, next)
+                    next = node
+                }
+            }
         }
     }
     state?.let(::releaseLifecycleIfEmpty)

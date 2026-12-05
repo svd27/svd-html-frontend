@@ -14,6 +14,10 @@ The library has its own Gradle settings, dependency catalog, properties, and wra
 
 Use `svd-html-core` for the HTML API. Add `svd-html-ballast` only if the application uses Ballast, and add `svd-html-lucide` only if it wants the bundled icons. No module-level runtime initialization is required.
 
+## Design notes
+
+- [Bindings, scopes, and regions](docs/bindings-and-regions.md) — how reactive bindings own subscriptions and DOM ranges, the reconciliation stability invariant, and the rules of thumb that follow from them.
+
 ## Build
 
 Run the Gradle wrapper from this directory to build all modules:

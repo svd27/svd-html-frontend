@@ -10,6 +10,7 @@
 
     color: var(--svd-rich-table-color);
     min-width: 0;
+    overflow-x: auto;
 }
 
 .svd-rich-table__table {

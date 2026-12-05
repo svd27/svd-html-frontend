@@ -93,6 +93,18 @@ nav.bindTo(
 
 The adapter prevents the link's default navigation and updates selection from ViewModel state. For ordinary links that should follow their `href`, use core navigation directly without this adapter. See the [core guide](../core/README.md) for the rest of the navigation API and component lifecycle.
 
+## Bind rich table selection
+
+`RichTable.bindSelectionTo` synchronizes row selection with ViewModel state in both directions: user selection sends an input, and state changes highlight the selected row through `RichTable.select` without re-sending an input. The binding is reconciled, so it is safe inside re-running render blocks — and a re-mounted table (for example after navigating away and back) restores its selection from state alone:
+
+```kotlin
+providerTable.bindSelectionTo(
+    viewModel = adminViewModel,
+    selectedId = { state -> state.selectedProviderId },
+    input = { provider -> AdminInputs.SelectProvider(provider?.id, provider?.name) },
+)
+```
+
 To derive the link groups from ViewModel state as well, pass a `groups` selector to `bindTo`. Each state emission replaces the groups and synchronizes the selected link:
 
 ```kotlin

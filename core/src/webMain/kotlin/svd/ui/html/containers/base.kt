@@ -96,9 +96,9 @@ open class Container<T : HTMLElement>(tag: Tag<T>, id: String ) : Component(tag.
         val state = lifecycleOrCreate()
         val textNode = state.renderedTextNode(textNodeId)
             ?: document.createTextNode(this).also { state.addRenderedTextNode(textNodeId, it) }
-        textNode.textContent = this
+        if (textNode.textContent != this) textNode.textContent = this
         renderEntries.add(ManagedRenderEntry.Text(textNodeId))
-        element.insertBefore(textNode, ensureKeyedRenderAnchor())
+        if (textNode.parentNode != element) element.insertBefore(textNode, ensureKeyedRenderAnchor())
     }
 
     private fun prepareForAdd() {

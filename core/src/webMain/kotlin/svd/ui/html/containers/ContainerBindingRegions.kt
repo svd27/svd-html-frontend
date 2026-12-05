@@ -75,8 +75,12 @@ internal class BindingRegion(private val owner: Container<*>) {
         moveBefore(other.startAnchor)
     }
 
+    internal val firstNode: Node
+        get() = startAnchor
+
     fun moveBefore(anchor: Node) {
         if (disposed || anchor.parentNode != owner.element) return
+        if (endAnchor.parentNode == owner.element && endAnchor.nextSibling === anchor) return
         attachAnchors()
         val nodes = mutableListOf<Node>()
         var node: Node? = startAnchor

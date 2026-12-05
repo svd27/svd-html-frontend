@@ -89,6 +89,51 @@ class RichTableTest : FunSpec({
         }
     }
 
+    test("programmatic selection restores the highlight without firing onSelectionChange") {
+        runTest {
+            val people = listOf(Person(1, "Ada", 36), Person(2, "Grace", 85))
+            val selections = mutableListOf<Int?>()
+            val table = Div().richTable(
+                caption = "People",
+                idOf = Person::id,
+                columns = listOf(
+                    richTableColumn(key = "name", header = "Name", selectable = true) { person, _ ->
+                        element.textContent = person.name
+                    },
+                ),
+                dataProvider = RichTableDataProvider {
+                    RichTablePage(people, pageIndex = 0, pageSize = 2, totalItems = 2, totalPages = 1)
+                },
+                onSelectionChange = { selections += it?.id },
+            )
+            table.provideCoroutineScope(this)
+            table.refresh()
+            runCurrent()
+
+            table.select(2)
+            selections shouldBe emptyList()
+            table.selectedItem shouldBe people[1]
+            table.table.element.querySelector("tbody tr[data-row-id='2']")!!
+                .getAttribute("aria-selected") shouldBe "true"
+            table.table.element.querySelector("tbody tr[data-row-id='1']")!!
+                .getAttribute("aria-selected") shouldBe "false"
+
+            table.refresh()
+            runCurrent()
+            table.table.element.querySelector("tbody tr[data-row-id='2']")!!
+                .getAttribute("aria-selected") shouldBe "true"
+            table.selectedItem shouldBe people[1]
+
+            table.select(null)
+            selections shouldBe emptyList()
+            table.selectedItem shouldBe null
+            table.table.element.querySelector("tbody tr[data-row-id='2']")!!
+                .getAttribute("aria-selected") shouldBe "false"
+
+            table.dispose()
+        }
+    }
+
     test("selectable columns cannot also be editable or duplicated") {
         shouldThrow<IllegalArgumentException> {
             richTableColumn(Person::name, selectable = true, edit = { person, name -> person.copy(name = name) })
