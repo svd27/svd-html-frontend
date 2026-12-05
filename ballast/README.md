@@ -91,7 +91,7 @@ nav.bindTo(
 )
 ```
 
-The adapter prevents the link's default navigation and updates selection from ViewModel state. For ordinary links that should follow their `href`, use core navigation directly without this adapter. See the [core guide](../core/README.md) for the rest of the navigation API and component lifecycle.
+The adapter prevents the link's default navigation and updates selection from ViewModel state. For ordinary links that should follow their `href`, use core navigation directly without this adapter. See the [core user guide](../guide.md#navigation) for the rest of the navigation API and component lifecycle.
 
 ## Bind rich table selection
 

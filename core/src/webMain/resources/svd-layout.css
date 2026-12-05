@@ -5,6 +5,27 @@
     grid-template-rows: auto minmax(0, 1fr) auto;
 }
 
+.stacklayout {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.decklayout {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.decklayout-tabs {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.decklayout-panels {
+    min-width: 0;
+}
+
 .applayout > header,
 .borderlayout > header {
     grid-area: header;

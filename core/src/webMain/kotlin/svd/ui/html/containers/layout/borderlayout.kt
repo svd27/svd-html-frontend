@@ -38,38 +38,29 @@ class AppLayout(id: String = "") : Container<HTMLDivElement>(Tag.Div, id) {
         }
 }
 
-class BorderLayout(id: String = "") : Container<HTMLElement>(Tag.Article, id) {
+class BorderLayout(id: String = "") : CustomContainer<HTMLElement>(Tag.Article, id) {
     init {
         addClass("borderlayout")
     }
 
-    fun header(init: Header.() -> Unit = {}): Header =
-        add("header", Header::class, ::Header) {
-            init()
-        }
+    fun header(init: Header.() -> Unit = {}): Header = renderSlot("header", ::Header, init)
 
-    fun startAside(init: Aside.() -> Unit = {}): Aside =
-        add("start", Aside::class, ::Aside) {
-            addClass("start")
-            init()
-        }
+    fun startAside(init: Aside.() -> Unit = {}): Aside = renderSlot("start", ::Aside) {
+        addClass("start")
+        init()
+    }
 
-    fun center(init: Section.() -> Unit = {}): Section =
-        add("center", Section::class, ::Section) {
-            addClass("center")
-            init()
-        }
+    fun center(init: Section.() -> Unit = {}): Section = renderSlot("center", ::Section) {
+        addClass("center")
+        init()
+    }
 
-    fun endAside(init: Aside.() -> Unit = {}): Aside =
-        add("end", Aside::class, ::Aside) {
-            addClass("end")
-            init()
-        }
+    fun endAside(init: Aside.() -> Unit = {}): Aside = renderSlot("end", ::Aside) {
+        addClass("end")
+        init()
+    }
 
-    fun footer(init: Footer.() -> Unit = {}): Footer =
-        add("footer", Footer::class, ::Footer) {
-            init()
-        }
+    fun footer(init: Footer.() -> Unit = {}): Footer = renderSlot("footer", ::Footer, init)
 }
 
 fun Container<*>.appLayout(id: String = "", init: AppLayout.() -> Unit = {}): AppLayout =
@@ -77,3 +68,16 @@ fun Container<*>.appLayout(id: String = "", init: AppLayout.() -> Unit = {}): Ap
 
 fun Container<*>.borderLayout(id: String = "", init: BorderLayout.() -> Unit = {}): BorderLayout =
     add(id, BorderLayout::class, ::BorderLayout, init)
+
+private inline fun <reified C : Container<*>> CustomContainer<*>.renderSlot(
+    id: String,
+    create: () -> C,
+    noinline init: C.() -> Unit,
+): C {
+    val child = getChild(id)?.let { existing ->
+        check(existing is C) { "BorderLayout slot $id is already occupied by a different container type" }
+        existing
+    } ?: addImperativeChild(id, create(), allowDuringRender = true)
+    child.renderBindingPass { init(child) }
+    return child
+}
