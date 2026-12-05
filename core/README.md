@@ -4,6 +4,8 @@
 
 The module has JVM, JS, and Wasm targets. Browser DOM and container APIs are available to the JS and Wasm browser applications; common types such as `SortKey` can also be shared by service contracts. Container extensions such as `addClass`, `className`, and `clickedFlow` are in `svd.ui.html.containers` and may need explicit imports outside that package.
 
+Use `tooltip(text)` on a container to set its browser-native `title` tooltip. Pass `null` or a blank string to remove it; the tooltip presentation is controlled by the browser.
+
 ## Rendering and lifecycle
 
 Managed children created during a render pass are reconciled with the previous pass. Unkeyed children match by call position; children whose presence or order can change should receive a stable managed key, for example `div(id = "profile")`. These managed keys are local to the parent and are distinct from an HTML `id` attribute. Children omitted in a later pass are removed and disposed, while retained children are reused.
