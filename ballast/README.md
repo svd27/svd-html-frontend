@@ -49,7 +49,7 @@ A field holds its ViewModel and mapping functions, not a separate state copy. Ea
 
 ## Rendering, keys, and events
 
-Within `bind`, `bindItems`, and `bindValuesInRegion` render boundaries, state-based `bindTo` is reconciled by control identity and binding role. Each `bind(viewModel)` owns only its region's rendered content, so independently updating sibling bindings and surrounding static content do not invalidate one another. Re-rendering a retained control refreshes its selectors and input mapping rather than adding duplicate collectors. Use stable managed keys for controls that need to retain identity; removing a control, item, or render boundary disposes its own bindings without canceling the shared ViewModel.
+Within `bind`, `bindItems`, and `bindContent` render boundaries, state-based `bindTo` is reconciled by control identity and binding role. Each `bind(viewModel)` owns only its rendered content, so independently updating sibling bindings and surrounding static content do not invalidate one another. Re-rendering a retained control refreshes its selectors and input mapping rather than adding duplicate collectors. Use stable managed keys for controls that need to retain identity; removing a control, item, or render boundary disposes its own bindings without canceling the shared ViewModel.
 
 Event handlers registered through `onEvent { ... }` or `onClick` are reconciled in render blocks: each pass refreshes the handler instead of stacking another listener. Flow-style event APIs such as `clickedFlow()` and `changedFlow()` remain cold; each collector owns a DOM listener until collection stops. If collecting those flows in a rerendered block, use a reconciled container binding rather than launching a new unmanaged collector on every render.
 

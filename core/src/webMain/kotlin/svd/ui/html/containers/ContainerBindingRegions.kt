@@ -10,11 +10,11 @@ import web.dom.document
 
 private var nextBindingRegionId = 0
 
-/** Binds each value emission to an independently reconciled, wrapper-free range in this container. */
-fun <C : Container<*>, E> C.bindValuesInRegion(
+/** Renders each value emission as independently reconciled content in this container. */
+fun <C : Container<*>, E> C.bindContent(
     values: Flow<E>,
     role: Any = values,
-    applyValue: C.(E) -> Unit
+    renderContent: C.(E) -> Unit
 ) {
     if (isDisposed) return
     val registrationScope = nearestBindingScopeOrCreate()
@@ -23,15 +23,28 @@ fun <C : Container<*>, E> C.bindValuesInRegion(
     registerBinding(
         role = role,
         create = { scope ->
-            RegionValueBinding(this, scope, values, region, registrationScope, role, applyValue).also { it.start() }
+            RegionValueBinding(this, scope, values, region, registrationScope, role, renderContent).also { it.start() }
         },
         refresh = { binding ->
             @Suppress("UNCHECKED_CAST")
-            (binding as RegionValueBinding<C, E>).refresh(applyValue, region)
+            (binding as RegionValueBinding<C, E>).refresh(renderContent, region)
         },
         onAbandoned = region::dispose
     )
 }
+
+/**
+ * @deprecated Use [bindContent] instead.
+ */
+@Deprecated(
+    message = "Use bindContent instead.",
+    replaceWith = ReplaceWith("bindContent(values, role, applyValue)")
+)
+fun <C : Container<*>, E> C.bindValuesInRegion(
+    values: Flow<E>,
+    role: Any = values,
+    applyValue: C.(E) -> Unit
+) = bindContent(values, role, applyValue)
 
 /**
  * Creates a role for an adapter binding that is re-declared during rendering. The role is stable for its render

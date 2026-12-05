@@ -19,7 +19,7 @@ fun <C : Container<*>, Inputs : Any, Events : Any, State : Any> C.bind(
 ) {
     val values = viewModel.states(emitInitialState)
     val role = bindingRoleForRender(ViewModelBindingRole(viewModel, emitInitialState), values)
-    bindValuesInRegion(values, role) { state ->
+    bindContent(values, role) { state ->
         changes(state)
     }
 }

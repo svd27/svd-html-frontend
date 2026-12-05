@@ -13,8 +13,9 @@ import svd.ui.html.getManagedChildKey
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
+@Suppress("DEPRECATION")
 class BindingScopeTest : FunSpec({
-    test("value regions isolate equal child keys and preserve static siblings") {
+    test("content bindings isolate equal child keys and preserve static siblings") {
         val root = Div()
         root.provideCoroutineScope(CoroutineScope(currentCoroutineContext()))
         val firstValues = MutableStateFlow("first initial")
@@ -23,10 +24,10 @@ class BindingScopeTest : FunSpec({
         lateinit var secondRegion: Div
 
         root.div(id = "static-before") { +"before" }
-        root.bindValuesInRegion(firstValues) { value ->
+        root.bindContent(firstValues) { value ->
             firstRegion = div(id = "shared-child") { +value }
         }
-        root.bindValuesInRegion(secondValues) { value ->
+        root.bindContent(secondValues) { value ->
             secondRegion = div(id = "shared-child") { +value }
         }
         root.div(id = "static-after") { +"after" }
@@ -52,14 +53,59 @@ class BindingScopeTest : FunSpec({
         root.element.textContent shouldBe "beforeafter"
     }
 
-    test("setText within a value region leaves sibling regions intact") {
+    test("bindContent reconciles content from empty to populated and back") {
+        val root = Div()
+        root.provideCoroutineScope(CoroutineScope(currentCoroutineContext()))
+        val messages = MutableStateFlow(emptyList<String>())
+
+        root.div(id = "static-before") { +"before" }
+        root.bindContent(messages) { currentMessages ->
+            currentMessages.forEach { message ->
+                div(id = "message-$message") { +message }
+            }
+        }
+        root.div(id = "static-after") { +"after" }
+
+        eventually(5.seconds) {
+            root.element.textContent shouldBe "beforeafter"
+        }
+        messages.value = listOf("first", "second")
+        eventually(5.seconds) {
+            root.element.textContent shouldBe "beforefirstsecondafter"
+        }
+        root.element.children.length shouldBe 4
+
+        messages.value = emptyList()
+        eventually(5.seconds) {
+            root.element.textContent shouldBe "beforeafter"
+        }
+        root.element.children.length shouldBe 2
+        root.dispose()
+    }
+
+    test("deprecated bindValuesInRegion remains a content-rendering alias") {
+        val root = Div()
+        root.provideCoroutineScope(CoroutineScope(currentCoroutineContext()))
+        val values = MutableStateFlow("initial")
+
+        root.bindValuesInRegion(values) { value ->
+            div { +value }
+        }
+
+        eventually(5.seconds) { root.element.textContent shouldBe "initial" }
+        values.value = "updated"
+        eventually(5.seconds) { root.element.textContent shouldBe "updated" }
+        root.dispose()
+    }
+
+    test("setText within content binding leaves sibling content intact") {
         val root = Div()
         root.provideCoroutineScope(CoroutineScope(currentCoroutineContext()))
         val firstValues = MutableStateFlow("first initial")
         val secondValues = MutableStateFlow("second initial")
         root.div(id = "static-before") { +"before" }
-        root.bindValuesInRegion(firstValues) { setText(it) }
-        root.bindValuesInRegion(secondValues) { setText(it) }
+        root.bindContent(firstValues) { setText(it) }
+        root.bindContent(secondValues) { setText(it) }
         root.div(id = "static-after") { +"after" }
 
         eventually(5.seconds) {
@@ -78,9 +124,9 @@ class BindingScopeTest : FunSpec({
         val parentValues = MutableStateFlow(0)
         val childValues = MutableStateFlow("child initial")
         root.div(id = "static-before") { +"before" }
-        root.bindValuesInRegion(parentValues, role = "parent") { value ->
+        root.bindContent(parentValues, role = "parent") { value ->
             setText("parent $value")
-            bindValuesInRegion(childValues, role = "child") { childValue ->
+            bindContent(childValues, role = "child") { childValue ->
                 div(id = "child") { +childValue }
             }
         }
@@ -101,8 +147,8 @@ class BindingScopeTest : FunSpec({
         val childValues = MutableStateFlow("child initial")
         val renderedValues = mutableListOf<Pair<String, String>>()
 
-        root.bindValuesInRegion(parentValues, role = "parent") { parentValue ->
-            bindValuesInRegion(childValues, role = "child") { childValue ->
+        root.bindContent(parentValues, role = "parent") { parentValue ->
+            bindContent(childValues, role = "child") { childValue ->
                 renderedValues += parentValue to childValue
             }
         }
@@ -132,7 +178,7 @@ class BindingScopeTest : FunSpec({
         lateinit var secondItem: Div
 
         root.div(id = "static-before") { +"before" }
-        root.bindValuesInRegion(MutableStateFlow(Unit), role = "first-region") {
+        root.bindContent(MutableStateFlow(Unit), role = "first-region") {
             bindItems(
                 items = firstItems,
                 key = { it },
@@ -143,7 +189,7 @@ class BindingScopeTest : FunSpec({
                 }
             )
         }
-        root.bindValuesInRegion(MutableStateFlow(Unit), role = "second-region") {
+        root.bindContent(MutableStateFlow(Unit), role = "second-region") {
             bindItems(
                 items = secondItems,
                 key = { it },
@@ -184,7 +230,7 @@ class BindingScopeTest : FunSpec({
         fun render() {
             root.renderBindingPass {
                 root.div(id = "before") { +"before" }
-                root.bindValuesInRegion(values, role = "dynamic") { value ->
+                root.bindContent(values, role = "dynamic") { value ->
                     div(id = "dynamic") { +value }
                 }
                 root.div(id = "after") { +"after" }
@@ -203,7 +249,7 @@ class BindingScopeTest : FunSpec({
 
         shouldThrow<IllegalStateException> {
             root.renderBindingPass {
-                root.bindValuesInRegion(MutableStateFlow("failed"), role = "failed") { value ->
+                root.bindContent(MutableStateFlow("failed"), role = "failed") { value ->
                     div(id = "failed") { +value }
                 }
                 error("render failed")
@@ -224,7 +270,7 @@ class BindingScopeTest : FunSpec({
             root.renderBindingPass {
                 root.div(id = "before") { +"before" }
                 if (includeRegion) {
-                    root.bindValuesInRegion(values, role = "removable") { value ->
+                    root.bindContent(values, role = "removable") { value ->
                         div(id = "dynamic") { +value }
                     }
                 }
