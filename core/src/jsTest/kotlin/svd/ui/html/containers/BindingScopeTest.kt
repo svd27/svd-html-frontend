@@ -94,6 +94,35 @@ class BindingScopeTest : FunSpec({
         root.dispose()
     }
 
+    test("refreshing a parent region reapplies the latest nested value") {
+        val root = Div()
+        root.provideCoroutineScope(CoroutineScope(currentCoroutineContext()))
+        val parentValues = MutableStateFlow("parent initial")
+        val childValues = MutableStateFlow("child initial")
+        val renderedValues = mutableListOf<Pair<String, String>>()
+
+        root.bindValuesInRegion(parentValues, role = "parent") { parentValue ->
+            bindValuesInRegion(childValues, role = "child") { childValue ->
+                renderedValues += parentValue to childValue
+            }
+        }
+
+        eventually(5.seconds) {
+            renderedValues shouldBe listOf("parent initial" to "child initial")
+        }
+
+        parentValues.value = "parent updated"
+
+        eventually(5.seconds) {
+            renderedValues shouldBe listOf(
+                "parent initial" to "child initial",
+                "parent updated" to "child initial",
+            )
+        }
+
+        root.dispose()
+    }
+
     test("collection bindings stay inside their value region") {
         val root = Div()
         root.provideCoroutineScope(CoroutineScope(currentCoroutineContext()))

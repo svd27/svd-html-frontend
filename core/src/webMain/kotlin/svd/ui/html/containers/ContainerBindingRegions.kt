@@ -33,6 +33,17 @@ fun <C : Container<*>, E> C.bindValuesInRegion(
     )
 }
 
+/**
+ * Creates a role for an adapter binding that is re-declared during rendering. The role is stable for its render
+ * position and distinct from other region bindings in the same pass; outside a render pass, [fallbackRole] is used.
+ */
+fun Container<*>.bindingRoleForRender(key: Any, fallbackRole: Any): Any {
+    val renderIndex = activeRenderEntries?.count { it is ManagedRenderEntry.Region } ?: return fallbackRole
+    return RenderedRegionRole(key, renderIndex)
+}
+
+private data class RenderedRegionRole(val key: Any, val index: Int)
+
 internal class BindingRegion(private val owner: Container<*>) {
     val keyPrefix = "$renderRegionIdPrefix${nextBindingRegionId++}:"
     val bindingScope = BindingScope(owner)
@@ -183,6 +194,7 @@ private class RegionValueBinding<C : Container<*>, E>(
     applyValue: C.(E) -> Unit
 ) : BindingHandle {
     var applyValue: C.(E) -> Unit = applyValue
+    private var latestValue: LatestRegionValue<E>? = null
     private var job: Job? = null
     private var removeContentDisposer: (() -> Unit)? = null
     private var disposed = false
@@ -196,7 +208,8 @@ private class RegionValueBinding<C : Container<*>, E>(
         if (removeContentDisposer == null) return
         job = scope.launch {
             values.collect { value ->
-                region.renderBindingPass { container.applyValue(value) }
+                latestValue = LatestRegionValue(value)
+                render(value)
             }
         }
     }
@@ -204,11 +217,17 @@ private class RegionValueBinding<C : Container<*>, E>(
     fun refresh(applyValue: C.(E) -> Unit, position: BindingRegion) {
         this.applyValue = applyValue
         region.moveBefore(position)
+        latestValue?.let { latest -> render(latest.value) }
+    }
+
+    private fun render(value: E) {
+        region.renderBindingPass { container.applyValue(value) }
     }
 
     override fun dispose() {
         if (disposed) return
         disposed = true
+        latestValue = null
         job?.cancel()
         job = null
         region.dispose()
@@ -217,3 +236,5 @@ private class RegionValueBinding<C : Container<*>, E>(
         registrationScope.removeBinding(container, role, this)
     }
 }
+
+private class LatestRegionValue<E>(val value: E)
