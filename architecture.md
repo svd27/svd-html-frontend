@@ -29,15 +29,24 @@ The design separates two kinds of ownership that are easy to conflate:
 - **`BindingScope` — subscription ownership.** A ledger of live bindings keyed by `(control identity, role)`. It reconciles *bindings*: a re-declared binding is refreshed in place (its callbacks swap, its subscription keeps running), a new one is created, one that a render pass no longer declares is disposed. Scopes also parent the coroutines that collect flows, so cancellation cascades structurally.
 - **`BindingRegion` — DOM ownership.** A wrapper-free range of nodes in a parent container, delimited by comment anchors, with region-prefixed child and text keys. A region reconciles *content*: it sweeps only nodes bearing its own key prefix, so sibling bindings in the same container can never destroy each other's DOM.
 
-Every `bind`/`bindValuesInRegion` call owns one region, and each region has its own `BindingScope`. This is what makes independently updating sibling bindings safe by default: their DOM ranges are disjoint, their binding ledgers are separate, and their render passes cannot invalidate one another.
+Every `bind`/`bindContent` call owns one region, and each region has its own `BindingScope`. This is what makes independently updating sibling bindings safe by default: their DOM ranges are disjoint, their binding ledgers are separate, and their render passes cannot invalidate one another.
 
 ### Binding kinds
 
-Three reconciliation strategies exist, chosen by how a binding identifies itself:
+Two binding categories are relevant here:
 
-1. **Reconciled bindings** (`bindTo`, `onEvent`/`onClick`, `bind`, `bindValuesInRegion`) register through `registerBinding` under a *stable role* — the event type, the value-binding role, the view-model identity. Re-registration refreshes: handlers and selector lambdas are swapped, flows are re-subscribed only when their source actually changes. These are safe inside re-running render blocks.
-2. **Pinned bindings** (plain `bindValues`) install once per `(control, flow)` and throw on duplicate installation or installation inside an active render pass. They exist for setup code and are deliberately strict: a silently duplicated collector is far worse than an exception.
-3. **Collection regions** (`bindItems`) own an anchored range per binding and reconcile items by caller-supplied key: retained keys reuse their wrapper, removed keys dispose it, order follows each emission.
+1. **Reconciled bindings** (`bindTo`, `bindValues`, `onEvent`/`onClick`, `bind`, `bindContent`) register through `registerBinding` under a *stable role* — the event type, the value-binding role, or the view-model identity. Re-registration refreshes callbacks and only re-subscribes when the flow source changes. These are safe inside re-running render blocks.
+2. **Collection bindings** (`bindItems`) install once per container and flow, and reject duplicate installation. Each owns an anchored range and reconciles items by caller-supplied key: retained keys reuse their wrapper, removed keys dispose it, and order follows each emission.
+
+### Value updates and content rendering
+
+`bindValues` updates an existing container from each flow value, typically changing its text, attributes, or properties. `bindContent` is for callbacks that declare dynamic child content; it reconciles each emission in an independently managed, wrapper-free range so static siblings and other content bindings remain untouched. The old `bindValuesInRegion` name exposed the region implementation detail rather than the user's intent, so it is deprecated as an alias for `bindContent`.
+
+The intended choice is based on what the callback does: update an existing element, or render child content. The library should remove complexity from HTML programming without adding too much mental ballast through library-specific concepts; names should express that user intent, while regions and scopes stay implementation details.
+
+There is no heuristic for deciding whether a region is needed. A callback can start with empty content and later declare children, so inferring ownership from its effects would make behavior depend on emissions. The explicit `bindValues`/`bindContent` distinction keeps the contract stable and avoids paying region bookkeeping for value-only updates.
+
+Examples and focused test scenarios for this distinction are planned in [`user-guide-plans.md`](user-guide-plans.md); update the user guide there after the API settles further.
 
 ### Nested bindings and refresh semantics
 
@@ -65,5 +74,5 @@ Disposal cascades structurally, and each binding cleans up only its own resource
 
 - Write components as plain nested factories; they work at setup, inside `bind`, and inside `bindItems` unchanged.
 - Give an explicit `id` to children whose presence is conditional or whose order changes; leave everything else unkeyed.
-- Inside re-running blocks use only reconciled bindings (`bind`, `bindTo`, `onEvent`, `bindItems`, `bindValuesInRegion`); install-once APIs throw there by design.
+- Inside re-running blocks use reconciled bindings (`bind`, `bindTo`, `bindValues`, `bindContent`, `onEvent`). Install `bindItems` outside re-running blocks; it rejects duplicate installation by design.
 - Reach for narrowed flows to reduce render work, not to fix rendering behavior — if narrowing changes *correctness*, that is a library bug.
