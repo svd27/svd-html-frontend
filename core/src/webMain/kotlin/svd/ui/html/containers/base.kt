@@ -4,6 +4,7 @@ package svd.ui.html.containers
 
 import js.array.iterator
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
@@ -336,9 +337,9 @@ open class Container<T : HTMLElement> internal constructor(tag: Tag<T>, id: Stri
 
     internal fun addLifecycleDisposer(disposer: () -> Unit): (() -> Unit)? = registerEventDisposer(disposer)
 
-    internal fun launchEventHandler(block: suspend () -> Unit) {
+    internal fun launchEventHandler(start: CoroutineStart = CoroutineStart.DEFAULT, block: suspend () -> Unit) {
         if (disposed) return
-        val job = element.nearestCoroutineScope().launch { block() }
+        val job = element.nearestCoroutineScope().launch(start = start) { block() }
         trackJob(job)
     }
 

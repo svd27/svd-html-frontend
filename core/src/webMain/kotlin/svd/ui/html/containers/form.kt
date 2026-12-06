@@ -3,14 +3,8 @@
 package svd.ui.html.containers
 
 import kotlinx.coroutines.CancellationException
-import web.events.Event
-import web.events.EventType
 import web.html.HTMLElement
 import web.html.HTMLFormElement
-
-private val submitEventType: EventType<Event> = "submit".toJsString().unsafeCast<EventType<Event>>()
-private val inputEventType: EventType<Event> = "input".toJsString().unsafeCast<EventType<Event>>()
-private val blurEventType: EventType<Event> = "blur".toJsString().unsafeCast<EventType<Event>>()
 
 private interface RegisteredField {
     val key: String

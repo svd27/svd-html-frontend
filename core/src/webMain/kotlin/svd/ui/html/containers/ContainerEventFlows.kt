@@ -21,6 +21,11 @@ internal val pointerDownEventType: EventType<Event> = js("'pointerdown'")
 internal val pointerUpEventType: EventType<Event> = js("'pointerup'")
 internal val pointerCancelEventType: EventType<Event> = js("'pointercancel'")
 internal val keyDownEventType: EventType<Event> = js("'keydown'")
+internal val keyUpEventType: EventType<Event> = js("'keyup'")
+internal val inputEventType: EventType<Event> = js("'input'")
+internal val focusEventType: EventType<Event> = js("'focus'")
+internal val blurEventType: EventType<Event> = js("'blur'")
+internal val submitEventType: EventType<Event> = js("'submit'")
 
 internal val changeEventType: EventType<Event> = js("'change'")
 
@@ -28,13 +33,13 @@ fun Container<*>.clickedFlow(): Flow<Event> = eventFlow(clickEventType)
 
 fun Container<*>.changedFlow(): Flow<Event> = eventFlow(changeEventType)
 
-fun Container<*>.inputFlow(): Flow<Event> = eventFlow("input")
+fun Container<*>.inputFlow(): Flow<Event> = eventFlow(inputEventType)
 
-fun Container<*>.submittedFlow(): Flow<Event> = eventFlow("submit")
+fun Container<*>.submittedFlow(): Flow<Event> = eventFlow(submitEventType)
 
-fun Container<*>.focusedFlow(): Flow<Event> = eventFlow("focus")
+fun Container<*>.focusedFlow(): Flow<Event> = eventFlow(focusEventType)
 
-fun Container<*>.blurredFlow(): Flow<Event> = eventFlow("blur")
+fun Container<*>.blurredFlow(): Flow<Event> = eventFlow(blurEventType)
 
 fun Container<*>.pointerEnteredFlow(): Flow<Event> = eventFlow(pointerEnterEventType)
 
@@ -44,7 +49,7 @@ fun Container<*>.pointerLeftFlow(): Flow<Event> = pointerExitedFlow()
 
 fun Container<*>.keyDownFlow(): Flow<Event> = eventFlow("keydown")
 
-fun Container<*>.keyUpFlow(): Flow<Event> = eventFlow("keyup")
+fun Container<*>.keyUpFlow(): Flow<Event> = eventFlow(keyUpEventType)
 
 val Container<*>.clickEvents: Flow<Event>
     get() = clickedFlow()

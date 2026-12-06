@@ -291,6 +291,94 @@ class BindingGuardTest : FunSpec({
         }
     }
 
+    test("submit and keyDown handlers prevent default synchronously and refresh without stacking") {
+        runTest {
+            val root = Div(id = "event-handler-root")
+            root.provideCoroutineScope(CoroutineScope(coroutineContext))
+            var firstSubmitCalls = 0
+            var refreshedSubmitCalls = 0
+            var keyDownCalls = 0
+            lateinit var form: Div
+            lateinit var prompt: Div
+
+            root.renderBindingPass {
+                form = root.div(id = "form") {}
+                prompt = root.div(id = "prompt") {}
+                form.onEvent { submit { event -> event.preventDefault(); firstSubmitCalls++ } }
+                prompt.onEvent { keyDown { event -> event.preventDefault(); keyDownCalls++ } }
+            }
+
+            form.element.dispatchEvent(submitEvent()) shouldBe false
+            firstSubmitCalls shouldBe 1
+
+            root.renderBindingPass {
+                root.div(id = "form") {}.onEvent { submit { event -> event.preventDefault(); refreshedSubmitCalls++ } }
+                root.div(id = "prompt") {}.onEvent { keyDown { event -> event.preventDefault(); keyDownCalls++ } }
+            }
+
+            form.element.dispatchEvent(submitEvent()) shouldBe false
+            firstSubmitCalls shouldBe 1
+            refreshedSubmitCalls shouldBe 1
+            prompt.element.dispatchEvent(keyDownEvent()) shouldBe false
+            keyDownCalls shouldBe 1
+
+            root.dispose()
+            form.element.dispatchEvent(submitEvent()) shouldBe true
+            prompt.element.dispatchEvent(keyDownEvent()) shouldBe true
+            refreshedSubmitCalls shouldBe 1
+            keyDownCalls shouldBe 1
+        }
+    }
+
+    test("input, focus, blur and keyUp handlers refresh and dispose with their container") {
+        runTest {
+            val root = Div()
+            root.provideCoroutineScope(CoroutineScope(coroutineContext))
+            val firstCalls = mutableListOf<String>()
+            val refreshedCalls = mutableListOf<String>()
+            lateinit var control: Div
+
+            root.renderBindingPass {
+                control = root.div(id = "control") {}
+                control.onEvent {
+                    input { firstCalls += "input" }
+                    focus { firstCalls += "focus" }
+                    blur { firstCalls += "blur" }
+                    keyUp { firstCalls += "keyUp" }
+                }
+            }
+
+            control.element.dispatchEvent(Event(inputEventType))
+            control.element.dispatchEvent(Event(focusEventType))
+            control.element.dispatchEvent(Event(blurEventType))
+            control.element.dispatchEvent(Event(keyUpEventType))
+            firstCalls shouldContainExactly listOf("input", "focus", "blur", "keyUp")
+
+            root.renderBindingPass {
+                root.div(id = "control") {}.onEvent {
+                    input { refreshedCalls += "input" }
+                    focus { refreshedCalls += "focus" }
+                    blur { refreshedCalls += "blur" }
+                    keyUp { refreshedCalls += "keyUp" }
+                }
+            }
+
+            control.element.dispatchEvent(Event(inputEventType))
+            control.element.dispatchEvent(Event(focusEventType))
+            control.element.dispatchEvent(Event(blurEventType))
+            control.element.dispatchEvent(Event(keyUpEventType))
+            firstCalls shouldContainExactly listOf("input", "focus", "blur", "keyUp")
+            refreshedCalls shouldContainExactly listOf("input", "focus", "blur", "keyUp")
+
+            root.dispose()
+            control.element.dispatchEvent(Event(inputEventType))
+            control.element.dispatchEvent(Event(focusEventType))
+            control.element.dispatchEvent(Event(blurEventType))
+            control.element.dispatchEvent(Event(keyUpEventType))
+            refreshedCalls shouldContainExactly listOf("input", "focus", "blur", "keyUp")
+        }
+    }
+
     test("collecting an event flow without an owning scope fails") {
         runTest {
             val root = Div()
@@ -356,6 +444,11 @@ class BindingGuardTest : FunSpec({
         }
     }
 })
+
+private fun submitEvent(): Event = js("new Event('submit', { cancelable: true })").unsafeCast<Event>()
+
+private fun keyDownEvent(): Event =
+    js("new KeyboardEvent('keydown', { key: 'Enter', cancelable: true })").unsafeCast<Event>()
 
 private fun elementTexts(root: Div): List<String> =
     (0 until root.element.children.length).mapNotNull { index ->
