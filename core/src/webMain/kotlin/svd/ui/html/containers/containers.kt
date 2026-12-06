@@ -16,6 +16,27 @@ class Div(id: String = "") : Container<HTMLDivElement>(Tag.Div, id)
 fun <T : HTMLElement> Container<T>.div(id: String = "", init: Div.() -> Unit = {}): Div =
     add(id, Div::class, ::Div, init)
 
+/** A managed HTML image with typed source and alternative-text properties. */
+class Image(id: String = "") : Container<HTMLImageElement>(Tag.Img, id) {
+    /** The image source URL. */
+    var src: String
+        get() = element.src
+        set(value) {
+            element.src = value
+        }
+
+    /** Text alternative for users who cannot see the image. */
+    var alt: String
+        get() = element.alt
+        set(value) {
+            element.alt = value
+        }
+}
+
+/** Adds a managed HTML `<img>` element. */
+fun <T : HTMLElement> Container<T>.image(id: String = "", init: Image.() -> Unit = {}): Image =
+    add(id, Image::class, ::Image, init)
+
 class Ul(id: String = "") : Container<HTMLUListElement>(Tag.Ul, id)
 
 fun <T : HTMLElement> Container<T>.ul(id: String = "", init: Ul.() -> Unit = {}): Ul =

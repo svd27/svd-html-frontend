@@ -15,14 +15,11 @@ kotlin {
     }
 
     sourceSets {
-        getByName("commonMain") {
+        val webMain = create("webMain") {
+            dependsOn(getByName("commonMain"))
             dependencies {
                 api(project(":svd-html-core"))
             }
-        }
-
-        val webMain = create("webMain") {
-            dependsOn(getByName("commonMain"))
         }
 
         getByName("jsMain") {
