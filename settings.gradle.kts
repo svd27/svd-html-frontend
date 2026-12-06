@@ -21,7 +21,8 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "svd-html"
-include(":svd-html-core", ":svd-html-ballast", ":svd-html-lucide")
+include(":svd-html-core", ":svd-html-ballast", ":svd-html-lucide", ":svd-indexeddb")
 project(":svd-html-core").projectDir = file("core")
 project(":svd-html-ballast").projectDir = file("ballast")
 project(":svd-html-lucide").projectDir = file("lucide")
+project(":svd-indexeddb").projectDir = file("indexdb")
