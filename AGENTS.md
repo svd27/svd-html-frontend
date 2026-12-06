@@ -25,6 +25,9 @@ suggested future integrations.
   module.
 - `ballast` — optional adapter for Copperleaf Ballast; re-exports core.
 - `lucide` — optional Lucide icons; depends on core, no startup init.
+- `indexdb` (`svd-indexeddb`) — IndexedDB wrapper; no dependency on core,
+  own coordinates (`svd.indexeddb`), designed for standalone publication.
+  See [`indexdb/goals.md`](indexdb/goals.md).
 
 APIs stay close to standard HTML. Add typed builders for commonly used
 elements to the library; the generic `tag()` helper is for uncommon elements.

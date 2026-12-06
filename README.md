@@ -11,8 +11,9 @@ The library has its own Gradle settings, dependency catalog, properties, and wra
 | `svd-html-core` | The state-management-independent HTML DSL, container lifecycle and rendering, browser events and Flow bindings, semantic components, and shared UI types. The module targets JVM, JS, and Wasm; browser UI APIs are for JS/Wasm. | [Core user guide](guide.md) |
 | `svd-html-ballast` | Optional adapter for Copperleaf Ballast ViewModels. It provides state, input, and navigation bindings and re-exports core for convenient integration. | [Ballast guide](ballast/README.md) |
 | `svd-html-lucide` | Optional Lucide icon definitions and a managed inline-SVG helper for JS/Wasm applications. It depends on core and needs no startup initialization. | [Lucide guide](lucide/README.md) |
+| `svd-indexeddb` | Standalone browser IndexedDB wrapper for JS/WasmJs, with schema migrations, transactions, indexes, key ranges, and cursor flows. It has no dependency on core. | [IndexedDB guide](indexdb/README.md) |
 
-Use `svd-html-core` for the HTML API. Add `svd-html-ballast` only if the application uses Ballast, and add `svd-html-lucide` only if it wants the bundled icons. No module-level runtime initialization is required.
+Use `svd-html-core` for the HTML API. Add `svd-html-ballast` only if the application uses Ballast, `svd-html-lucide` only if it wants the bundled icons, and `svd-indexeddb` only if it needs browser storage. No module-level runtime initialization is required.
 
 ## Documentation
 
@@ -28,10 +29,10 @@ Run the Gradle wrapper from this directory to build all modules:
 .\gradlew.bat build
 ```
 
-To compile the browser targets explicitly:
+To compile the core browser targets and run IndexedDB browser regression tests:
 
 ```powershell
-.\gradlew.bat :svd-html-core:compileKotlinJs :svd-html-core:compileKotlinWasmJs
+.\gradlew.bat :svd-html-core:compileKotlinJs :svd-html-core:compileKotlinWasmJs :svd-indexeddb:jsTest :svd-indexeddb:wasmJsTest :svd-indexeddb:compileKotlinJvm
 ```
 
-The Gradle project names are `:svd-html-core`, `:svd-html-ballast`, and `:svd-html-lucide`.
+The Gradle project names are `:svd-html-core`, `:svd-html-ballast`, `:svd-html-lucide`, and `:svd-indexeddb`.
