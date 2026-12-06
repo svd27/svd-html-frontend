@@ -5,6 +5,32 @@ integrations for the standalone typed-HTML library.
 
 ## Suggested integrations
 
+### IndexedDB wrapper module
+
+The `svd-indexeddb` module (directory `indexdb/`) is an idiomatic Kotlin
+Multiplatform wrapper over browser IndexedDB — thin and explicit, exposing
+the full index model (compound and `multiEntry` indexes) that existing
+wrappers hide. Design source of truth: [`indexdb/goals.md`](indexdb/goals.md).
+No dependency on `core`; designed for later standalone publication.
+
+### Web Worker support (back-burner)
+
+**Back-burnered — do not pick up.** A lifecycle-managed Worker binding (typed messages via kotlinx.serialization,
+automatic termination on
+container detach) would fit the library's philosophy, but there is no
+CPU-bound workload to justify it — RP's long-running work is server-side or
+async I/O (IndexedDB, kRPC flows), which never blocks the main thread — and
+Kotlin/Wasm's experimental Worker support (separate Wasm instance per
+worker, manual serialization across `postMessage`, second bundled entry
+point leaking build complexity into consumers) makes it a poor trade.
+
+Revisit only when **both** hold: Kotlin/Wasm reaches Stable with solid
+Worker support (watch the
+[Kotlin roadmap](https://kotlinlang.org/docs/roadmap.html) and
+`#webassembly` on Kotlin Slack), and a real CPU-bound workload exists (e.g. client-side image preprocessing janking the
+UI despite
+`createImageBitmap`/`OffscreenCanvas`).
+
 ### Optional Lyricist adapter
 
 Consider adding an optional `svd-html-lyricist` module to connect
