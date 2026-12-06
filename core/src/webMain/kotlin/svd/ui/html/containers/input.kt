@@ -264,5 +264,7 @@ class TextArea(id: String = "") : Container<HTMLTextAreaElement>(Tag.Textarea, i
     override fun bindValue(values: Flow<String>) = bindValues(values) { value = it }
 }
 
-fun <T : HTMLElement> Container<T>.textArea(init: TextArea.() -> Unit): TextArea = add(TextArea(), init)
+/** Adds a managed HTML `<textarea>` with an optional stable identifier. */
+fun <T : HTMLElement> Container<T>.textArea(id: String = "", init: TextArea.() -> Unit = {}): TextArea =
+    add(TextArea(id), init)
 
