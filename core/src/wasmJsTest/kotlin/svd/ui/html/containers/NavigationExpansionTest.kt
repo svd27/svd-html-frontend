@@ -1,0 +1,59 @@
+@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+
+package svd.ui.html.containers
+
+import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import web.events.Event
+
+class NavigationExpansionTest : FunSpec({
+    test("supports expandable navigation with click and programmatic control") {
+        runTest {
+            val root = Div()
+            root.provideCoroutineScope(this)
+            val navigation = root.navigation(
+                ariaLabel = "Chat actions",
+                items = listOf(
+                    NavigationItem("new", "New", "#chat/new"),
+                    NavigationItem("load", "Load", "#chat/load"),
+                    NavigationItem("save", "Save", "#chat/save"),
+                ),
+                expandable = true,
+                initiallyExpanded = false,
+                expansionLabel = "Chat actions",
+            )
+            val toggle = navigation.element.querySelector("button.svd-navigation__toggle")!!
+            val submenu = navigation.element.querySelector(".svd-navigation__submenu")!!
+
+            navigation.isExpanded shouldBe false
+            toggle.getAttribute("aria-expanded") shouldBe "false"
+            submenu.hasAttribute("hidden") shouldBe true
+            navigation.element.querySelector(".svd-navigation__expansion-handle")?.textContent shouldBe "▸"
+            submenu.querySelector("a[href='#chat/new']")?.getAttribute("href") shouldBe "#chat/new"
+
+            navigation.setExpanded(true)
+            navigation.isExpanded shouldBe true
+            toggle.getAttribute("aria-expanded") shouldBe "true"
+            submenu.hasAttribute("hidden") shouldBe false
+            navigation.element.querySelector(".svd-navigation__expansion-handle")?.textContent shouldBe "▾"
+            submenu.querySelector("a[href='#chat/new']")?.getAttribute("href") shouldBe "#chat/new"
+
+            navigation.setExpanded(false)
+            navigation.isExpanded shouldBe false
+            toggle.getAttribute("aria-expanded") shouldBe "false"
+            submenu.hasAttribute("hidden") shouldBe true
+
+            navigation.setExpanded(true)
+            toggle.dispatchEvent(Event(clickEventType))
+            runCurrent()
+            navigation.isExpanded shouldBe false
+            toggle.getAttribute("aria-expanded") shouldBe "false"
+            submenu.hasAttribute("hidden") shouldBe true
+            navigation.element.querySelector(".svd-navigation__expansion-handle")?.textContent shouldBe "▸"
+
+            root.dispose()
+        }
+    }
+})

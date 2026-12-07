@@ -23,12 +23,25 @@ data class NavigationGroup<Key : Any>(
     val content: (Li.() -> Unit)? = null,
 )
 
-class Navigation<Key : Any> internal constructor(id: String, ariaLabel: String) : Container<HTMLElement>(Tag.Nav, id) {
+class Navigation<Key : Any> internal constructor(
+    id: String,
+    ariaLabel: String,
+    private val expandable: Boolean,
+    initiallyExpanded: Boolean,
+    private val expansionLabel: String,
+) : Container<HTMLElement>(Tag.Nav, id) {
     private val links = mutableMapOf<Key, A>()
     private var selectedKeySet = false
     private var configuredAriaLabel = ariaLabel
     private var configuredOnNavigate: (Key, Event) -> Unit = { _, _ -> }
     private var customOnNavigate: ((Key, Event) -> Unit)? = null
+    private var expansionButton: HTMLElement? = null
+    private var expansionHandle: HTMLElement? = null
+    private var submenu: HTMLElement? = null
+
+    /** Whether the navigation's submenu is currently visible. Non-expandable navigations are always expanded. */
+    var isExpanded: Boolean = !expandable || initiallyExpanded
+        private set
 
     var selectedKey: Key? = null
         private set
@@ -53,6 +66,61 @@ class Navigation<Key : Any> internal constructor(id: String, ariaLabel: String) 
         links.clear()
 
         render {
+            if (expandable) {
+                val toggle = button(id = "expansion-toggle") {
+                    element.setAttribute("type", "button")
+                    element.setAttribute("aria-label", expansionLabel)
+                    addClass("svd-navigation__toggle")
+                    +expansionLabel
+                    val handle = tag(Tag.Span, "expansion-handle") {
+                        element.setAttribute("aria-hidden", "true")
+                        addClass("svd-navigation__expansion-handle")
+                        +(if (isExpanded) "▾" else "▸")
+                    }
+                    expansionHandle = handle.element
+                }
+                expansionButton = toggle.element
+                toggle.onClick { this@Navigation.setExpanded(!this@Navigation.isExpanded) }
+
+                val submenuContainer = div(id = "submenu") {
+                    addClass("svd-navigation__submenu")
+                    renderGroups(groups, this)
+                }
+                submenu = submenuContainer.element
+            } else {
+                expansionButton = null
+                expansionHandle = null
+                submenu = null
+                renderGroups(groups, this@Navigation)
+            }
+        }
+
+        updateExpansion()
+        if (!selectedKeySet) this.selectedKey = selectedKey
+        updateSelectedLinks()
+    }
+
+    fun select(key: Key?) {
+        selectedKey = key
+        selectedKeySet = true
+        updateSelectedLinks()
+    }
+
+    /** Sets the submenu visibility when expansion is enabled; otherwise this has no effect. */
+    fun setExpanded(expanded: Boolean) {
+        if (!expandable || isExpanded == expanded) return
+        isExpanded = expanded
+        updateExpansion()
+    }
+
+    /** Replaces the navigation groups while preserving their managed lifecycle and click bindings. */
+    fun update(groups: Collection<NavigationGroup<Key>>, selectedKey: Key? = this.selectedKey) {
+        renderNavigation(configuredAriaLabel, groups.toList(), selectedKey, configuredOnNavigate)
+        select(selectedKey)
+    }
+
+    private fun renderGroups(groups: List<NavigationGroup<Key>>, parent: Container<*>) {
+        with(parent) {
             groups.forEachIndexed { groupIndex, group ->
                 ul(id = "group-$groupIndex") {
                     if (group.className.isNotBlank()) addClass(group.className)
@@ -75,21 +143,17 @@ class Navigation<Key : Any> internal constructor(id: String, ariaLabel: String) 
                 }
             }
         }
-
-        if (!selectedKeySet) this.selectedKey = selectedKey
-        updateSelectedLinks()
     }
 
-    fun select(key: Key?) {
-        selectedKey = key
-        selectedKeySet = true
-        updateSelectedLinks()
-    }
+    private fun updateExpansion() {
+        if (!expandable) return
 
-    /** Replaces the navigation groups while preserving their managed lifecycle and click bindings. */
-    fun update(groups: Collection<NavigationGroup<Key>>, selectedKey: Key? = this.selectedKey) {
-        renderNavigation(configuredAriaLabel, groups.toList(), selectedKey, configuredOnNavigate)
-        select(selectedKey)
+        expansionButton?.setAttribute("aria-expanded", isExpanded.toString())
+        expansionHandle?.textContent = if (isExpanded) "▾" else "▸"
+        submenu?.let { submenuElement ->
+            if (isExpanded) submenuElement.removeAttribute("hidden")
+            else submenuElement.setAttribute("hidden", "")
+        }
     }
 
     private fun updateSelectedLinks() {
@@ -146,10 +210,14 @@ fun <T : HTMLElement, Key : Any> Container<T>.navigation(
     ariaLabel: String = "Primary",
     id: String = "",
     onNavigate: (Key, Event) -> Unit = { _, _ -> },
+    expandable: Boolean = false,
+    initiallyExpanded: Boolean = true,
+    expansionLabel: String = "Menu",
 ): Navigation<Key> {
     val navigationGroups = groups.toList()
     validateNavigation(ariaLabel, navigationGroups)
-    return add(Navigation(id, ariaLabel)) {
+    require(!expandable || expansionLabel.isNotBlank()) { "An expandable navigation must have a non-blank expansion label" }
+    return add(Navigation(id, ariaLabel, expandable, initiallyExpanded, expansionLabel)) {
         renderNavigation(ariaLabel, navigationGroups, selectedKey, onNavigate)
     }
 }
@@ -161,12 +229,18 @@ fun <T : HTMLElement, Key : Any> Container<T>.navigation(
     ariaLabel: String = "Primary",
     id: String = "",
     onNavigate: (Key, Event) -> Unit = { _, _ -> },
+    expandable: Boolean = false,
+    initiallyExpanded: Boolean = true,
+    expansionLabel: String = "Menu",
 ): Navigation<Key> = navigation(
     groups = listOf(NavigationGroup(items = items)),
     selectedKey = selectedKey,
     ariaLabel = ariaLabel,
     id = id,
     onNavigate = onNavigate,
+    expandable = expandable,
+    initiallyExpanded = initiallyExpanded,
+    expansionLabel = expansionLabel,
 )
 
 private fun <Key : Any> validateNavigation(ariaLabel: String, groups: List<NavigationGroup<Key>>) {
