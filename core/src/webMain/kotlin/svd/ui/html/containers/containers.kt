@@ -89,6 +89,20 @@ class P(id: String = "") : Container<HTMLParagraphElement>(Tag.P, id)
 fun <T : HTMLElement> Container<T>.p(id: String = "", init: P.() -> Unit = {}): P =
     add(id, P::class, ::P, init)
 
+/** A managed HTML `<pre>` element for preformatted text. */
+class Pre(id: String = "") : Container<HTMLPreElement>(Tag.Pre, id)
+
+/** Adds a managed HTML `<pre>` element. */
+fun <T : HTMLElement> Container<T>.pre(id: String = "", init: Pre.() -> Unit = {}): Pre =
+    add(id, Pre::class, ::Pre, init)
+
+/** A managed HTML `<code>` element for inline or block code. */
+class Code(id: String = "") : Container<HTMLElement>(Tag.Code, id)
+
+/** Adds a managed HTML `<code>` element. */
+fun <T : HTMLElement> Container<T>.code(id: String = "", init: Code.() -> Unit = {}): Code =
+    add(id, Code::class, ::Code, init)
+
 /**
  * Creates a managed [Span] and inserts [literalHtml] into it as raw HTML.
  *

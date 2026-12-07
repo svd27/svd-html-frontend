@@ -77,6 +77,14 @@ class LucideIconTest : FunSpec({
         userPlus.element.querySelectorAll("svg path, svg circle, svg line").length shouldBe 4
     }
 
+    test("provides a copy action icon") {
+        val root = Div()
+
+        val copy = root.lucideIcon(LucideIcons.Copy)
+
+        copy.element.querySelectorAll("svg rect, svg path").length shouldBe 2
+    }
+
     test("rejects invalid icon dimensions and blank labels") {
         val root = Div()
 
