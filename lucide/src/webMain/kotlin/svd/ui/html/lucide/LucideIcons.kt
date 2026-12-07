@@ -133,6 +133,14 @@ object LucideIcons {
             <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path>
         """.trimIndent(),
     )
+
+    val RotateCcw = LucideIcon(
+        name = "rotate-ccw",
+        elements = """
+            <path d="M3 2v6h6"></path>
+            <path d="M3.05 11a9 9 0 1 0 .5-2.9L3 8"></path>
+        """.trimIndent(),
+    )
 }
 
 /**

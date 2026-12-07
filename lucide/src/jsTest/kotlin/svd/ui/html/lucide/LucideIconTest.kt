@@ -85,6 +85,14 @@ class LucideIconTest : FunSpec({
         copy.element.querySelectorAll("svg rect, svg path").length shouldBe 2
     }
 
+    test("provides a retry action icon") {
+        val root = Div()
+
+        val retry = root.lucideIcon(LucideIcons.RotateCcw)
+
+        retry.element.querySelectorAll("svg path").length shouldBe 2
+    }
+
     test("rejects invalid icon dimensions and blank labels") {
         val root = Div()
 
