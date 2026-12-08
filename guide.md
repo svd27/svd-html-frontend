@@ -124,6 +124,55 @@ Use `NavigationGroup` for separate lists inside one navigation component. Each g
 
 Call `Navigation.update(groups, selectedKey)` to replace the groups after construction. Existing managed children are reconciled, removed links are disposed, and the optional selected key updates `aria-current`; this supports state-driven navigation such as provider-specific commands.
 
+Set `expandable = true` to place the navigation groups behind a disclosure button. The button uses `expansionLabel` as its visible and accessible label, starts in the state specified by `initiallyExpanded`, and updates `aria-expanded` as it is toggled. Call `setExpanded(Boolean)` to control it programmatically; `isExpanded` reports the current state. Expansion is disabled by default, so existing navigation markup and behavior are unchanged.
+
+```kotlin
+val chatMenu = navigation(
+    ariaLabel = "Chat actions",
+    groups = listOf(
+        NavigationGroup<String>(
+            content = {
+                button(id = "new-chat") {
+                    element.setAttribute("type", "button")
+                    +"New"
+                }
+                button(id = "load-chat") {
+                    element.setAttribute("type", "button")
+                    +"Load"
+                }
+                button(id = "save-chat") {
+                    element.setAttribute("type", "button")
+                    +"Save"
+                }
+            },
+        ),
+    ),
+    expandable = true,
+    initiallyExpanded = false,
+    expansionLabel = "Chat actions",
+)
+
+chatMenu.setExpanded(true)
+```
+
+The disclosure button has the `svd-navigation__toggle` class, and the grouped links are in `svd-navigation__submenu`; applications can style these hooks to fit their menu layout. Use `NavigationGroup.content` when submenu entries should be action controls rather than links.
+
+To keep a normal navigation link clickable while placing its actions in an expandable subline, make its group contain exactly one `NavigationItem` and provide `content` for the actions. Give the group a unique `expansionKey`; `isGroupExpanded(key)` and `setGroupExpanded(key, expanded)` expose its state. An optional `expansionHandle` renders inside a keyboard-operable span with `role="button"` before the link; its `data-expanded` attribute reflects the state:
+
+```kotlin
+val chatGroup = NavigationGroup(
+    items = listOf(NavigationItem("chat", "Chat", "#chat")),
+    content = { button { element.setAttribute("type", "button"); +"New chat" } },
+    expansionKey = "chat-actions",
+    expandable = true,
+    initiallyExpanded = false,
+    expansionLabel = "Chat actions",
+)
+
+val nav = navigation(groups = listOf(chatGroup))
+nav.setGroupExpanded("chat-actions", true)
+```
+
 ## Layouts and themes
 
 `AppLayout` provides a page root with header, start/end aside, main, and footer regions. `BorderLayout` provides an article with header, start/end aside, center section, and footer. The optional `svd-layout.css` stylesheet supplies a responsive CSS Grid layout using the semantic `.applayout` and `.borderlayout` roots, native region elements, and `.start`, `.end`, and `.center` position classes. It is not injected automatically: serve and link it from the host page. Keep region builder order aligned with reading and keyboard order, and provide accessible names for complementary asides.

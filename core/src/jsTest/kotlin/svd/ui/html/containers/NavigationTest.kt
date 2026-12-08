@@ -28,6 +28,8 @@ class NavigationTest : FunSpec({
             navigation.element.tagName.lowercase() shouldBe "nav"
             navigation.element.getAttribute("aria-label") shouldBe "Application"
             navigation.element.querySelectorAll("ul > li > a").length shouldBe 2
+            navigation.element.querySelector(".svd-navigation__toggle") shouldBe null
+            navigation.isExpanded shouldBe true
             navigation.element.querySelector("a[href='#home']")?.getAttribute("aria-current") shouldBe "page"
             navigation.element.querySelector("a[href='#admin']")?.getAttribute("aria-current") shouldBe null
 
@@ -38,6 +40,111 @@ class NavigationTest : FunSpec({
             navigation.element.querySelector("a[href='#admin']")!!.dispatchEvent(Event(clickEventType))
             runCurrent()
             selected shouldBe listOf("admin")
+
+            root.dispose()
+        }
+    }
+
+    test("supports expandable navigation with click and programmatic control") {
+        runTest {
+            val root = Div()
+            root.provideCoroutineScope(this)
+            val navigation = root.navigation(
+                ariaLabel = "Chat actions",
+                items = listOf(
+                    NavigationItem("new", "New", "#chat/new"),
+                    NavigationItem("load", "Load", "#chat/load"),
+                    NavigationItem("save", "Save", "#chat/save"),
+                ),
+                expandable = true,
+                initiallyExpanded = false,
+                expansionLabel = "Chat actions",
+            )
+            val toggle = navigation.element.querySelector("button.svd-navigation__toggle")!!
+            val submenu = navigation.element.querySelector(".svd-navigation__submenu")!!
+
+            navigation.isExpanded shouldBe false
+            toggle.getAttribute("aria-expanded") shouldBe "false"
+            submenu.hasAttribute("hidden") shouldBe true
+            navigation.element.querySelector(".svd-navigation__expansion-handle")?.textContent shouldBe "▸"
+            submenu.querySelector("a[href='#chat/new']")?.getAttribute("href") shouldBe "#chat/new"
+
+            navigation.setExpanded(true)
+            navigation.isExpanded shouldBe true
+            toggle.getAttribute("aria-expanded") shouldBe "true"
+            submenu.hasAttribute("hidden") shouldBe false
+            navigation.element.querySelector(".svd-navigation__expansion-handle")?.textContent shouldBe "▾"
+            submenu.querySelector("a[href='#chat/new']")?.getAttribute("href") shouldBe "#chat/new"
+
+            navigation.setExpanded(false)
+            navigation.isExpanded shouldBe false
+            toggle.getAttribute("aria-expanded") shouldBe "false"
+            submenu.hasAttribute("hidden") shouldBe true
+
+            navigation.setExpanded(true)
+            toggle.dispatchEvent(Event(clickEventType))
+            runCurrent()
+            navigation.isExpanded shouldBe false
+            toggle.getAttribute("aria-expanded") shouldBe "false"
+            submenu.hasAttribute("hidden") shouldBe true
+            navigation.element.querySelector(".svd-navigation__expansion-handle")?.textContent shouldBe "▸"
+
+            root.dispose()
+        }
+    }
+
+    test("keeps a navigation link separate from its expandable action submenu") {
+        runTest {
+            val root = Div()
+            root.provideCoroutineScope(this)
+            val navigated = mutableListOf<String>()
+            val navigation = root.navigation(
+                id = "chat-navigation",
+                groups = listOf(
+                    NavigationGroup(
+                        items = listOf(NavigationItem("chat", "Chat", "#chat")),
+                        content = { button(id = "new-chat") { +"New chat" } },
+                        expansionKey = "chat-actions",
+                        expandable = true,
+                        initiallyExpanded = false,
+                        expansionLabel = "Chat actions",
+                        expansionHandle = { +"custom handle" },
+                    ),
+                ),
+                selectedKey = "chat",
+                onNavigate = { key, _ -> navigated += key },
+            )
+            val chatLink = navigation.element.querySelector("a[href='#chat']")!!
+            val toggle = navigation.element.querySelector("span.svd-navigation__group-toggle")!!
+            val submenu = navigation.element.querySelector("#chat-navigation-submenu-0")!!
+
+            navigation.isGroupExpanded("chat-actions") shouldBe false
+            toggle.tagName shouldBe "SPAN"
+            toggle.getAttribute("role") shouldBe "button"
+            toggle.getAttribute("tabindex") shouldBe "0"
+            toggle.nextElementSibling?.tagName shouldBe "A"
+            toggle.getAttribute("aria-expanded") shouldBe "false"
+            toggle.hasAttribute("hidden") shouldBe false
+            toggle.getAttribute("aria-controls") shouldBe "chat-navigation-submenu-0"
+            submenu.hasAttribute("hidden") shouldBe true
+            submenu.querySelector("button#new-chat")?.textContent shouldBe "New chat"
+
+            chatLink.dispatchEvent(Event(clickEventType))
+            runCurrent()
+            navigated shouldBe listOf("chat")
+            navigation.isGroupExpanded("chat-actions") shouldBe false
+
+            toggle.dispatchEvent(Event(clickEventType))
+            runCurrent()
+            navigation.isGroupExpanded("chat-actions") shouldBe true
+            toggle.getAttribute("aria-expanded") shouldBe "true"
+            submenu.hasAttribute("hidden") shouldBe false
+
+            navigation.setGroupExpanded("chat-actions", false)
+            navigation.isGroupExpanded("chat-actions") shouldBe false
+            toggle.getAttribute("aria-expanded") shouldBe "false"
+            toggle.hasAttribute("hidden") shouldBe false
+            submenu.hasAttribute("hidden") shouldBe true
 
             root.dispose()
         }
@@ -125,6 +232,25 @@ class NavigationTest : FunSpec({
         }
         shouldThrow<IllegalArgumentException> {
             root.navigation(items = listOf(NavigationItem("home", " ", "#home")))
+        }
+        shouldThrow<IllegalArgumentException> {
+            root.navigation(
+                items = listOf(NavigationItem("home", "Home", "#home")),
+                expandable = true,
+                expansionLabel = " ",
+            )
+        }
+        shouldThrow<IllegalArgumentException> {
+            root.navigation(
+                groups = listOf(
+                    NavigationGroup(
+                        items = listOf(NavigationItem("chat", "Chat", "#chat")),
+                        content = { button { +"New chat" } },
+                        expandable = true,
+                        expansionLabel = "Chat actions",
+                    ),
+                ),
+            )
         }
 
         root.dispose()

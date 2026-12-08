@@ -57,6 +57,20 @@ object LucideIcons {
         """.trimIndent(),
     )
 
+    val ChevronRight = LucideIcon(
+        name = "chevron-right",
+        elements = """
+            <path d="m9 18 6-6-6-6"></path>
+        """.trimIndent(),
+    )
+
+    val ChevronDown = LucideIcon(
+        name = "chevron-down",
+        elements = """
+            <path d="m6 9 6 6 6-6"></path>
+        """.trimIndent(),
+    )
+
     val ArrowUpDown = LucideIcon(
         name = "arrow-up-down",
         elements = """
