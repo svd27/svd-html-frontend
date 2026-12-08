@@ -5,6 +5,7 @@ import web.events.Event
 import web.events.addEventListener
 import web.events.removeEventListener
 import web.html.HTMLElement
+import web.keyboard.KeyboardEvent
 
 data class NavigationItem<Key : Any>(
     val key: Key,
@@ -14,23 +15,35 @@ data class NavigationItem<Key : Any>(
 
 /**
  * A list within a [Navigation] landmark. Custom [content] is rendered inside its own list item,
- * allowing controls that are not navigation links to share the navigation layout.
+ * allowing controls that are not navigation links to share the navigation layout. An expandable
+ * group must contain exactly one navigation item and custom content, and its [expansionKey] must
+ * be unique within its navigation. [expansionHandle] renders custom disclosure content; the
+ * keyboard-operable disclosure handle's `data-expanded` attribute can style its open and closed states.
  */
 data class NavigationGroup<Key : Any>(
     val items: List<NavigationItem<Key>> = emptyList(),
     val ariaLabel: String? = null,
     val className: String = "",
     val content: (Li.() -> Unit)? = null,
+    val expansionKey: String? = null,
+    val expandable: Boolean = false,
+    val initiallyExpanded: Boolean = false,
+    val expansionLabel: String? = null,
+    val expansionHandle: (Span.() -> Unit)? = null,
 )
 
 class Navigation<Key : Any> internal constructor(
-    id: String,
+    private val navigationId: String,
     ariaLabel: String,
     private val expandable: Boolean,
     initiallyExpanded: Boolean,
     private val expansionLabel: String,
-) : Container<HTMLElement>(Tag.Nav, id) {
+) : Container<HTMLElement>(Tag.Nav, navigationId) {
     private val links = mutableMapOf<Key, A>()
+    private val groupExpansionStates = mutableMapOf<String, Boolean>()
+    private val groupExpansionControls = mutableMapOf<String, HTMLElement>()
+    private val groupExpansionHandles = mutableMapOf<String, HTMLElement>()
+    private val groupSubmenus = mutableMapOf<String, HTMLElement>()
     private var selectedKeySet = false
     private var configuredAriaLabel = ariaLabel
     private var configuredOnNavigate: (Key, Event) -> Unit = { _, _ -> }
@@ -64,6 +77,9 @@ class Navigation<Key : Any> internal constructor(
         element.setAttribute("aria-label", ariaLabel)
         configuredOnNavigate = onNavigate
         links.clear()
+        groupExpansionControls.clear()
+        groupExpansionHandles.clear()
+        groupSubmenus.clear()
 
         render {
             if (expandable) {
@@ -113,6 +129,16 @@ class Navigation<Key : Any> internal constructor(
         updateExpansion()
     }
 
+    /** Returns whether the expandable group identified by [expansionKey] is open. */
+    fun isGroupExpanded(expansionKey: String): Boolean = groupExpansionStates[expansionKey] ?: false
+
+    /** Sets the visibility of an expandable group identified by [expansionKey]. */
+    fun setGroupExpanded(expansionKey: String, expanded: Boolean) {
+        if (expansionKey !in groupExpansionStates || isGroupExpanded(expansionKey) == expanded) return
+        groupExpansionStates[expansionKey] = expanded
+        updateGroupExpansion(expansionKey)
+    }
+
     /** Replaces the navigation groups while preserving their managed lifecycle and click bindings. */
     fun update(groups: Collection<NavigationGroup<Key>>, selectedKey: Key? = this.selectedKey) {
         renderNavigation(configuredAriaLabel, groups.toList(), selectedKey, configuredOnNavigate)
@@ -126,19 +152,79 @@ class Navigation<Key : Any> internal constructor(
                     if (group.className.isNotBlank()) addClass(group.className)
                     group.ariaLabel?.let { element.setAttribute("aria-label", it) }
 
-                    group.items.forEachIndexed { itemIndex, item ->
-                        li(id = "item-$itemIndex") {
+                    if (group.expandable) {
+                        val expansionKey = requireNotNull(group.expansionKey)
+                        val item = group.items.single()
+                        groupExpansionStates.getOrPut(expansionKey) { group.initiallyExpanded }
+
+                        li(id = "expandable-item") {
+                            addClass("svd-navigation__expandable-item")
+                            val submenuId = navigationId.takeIf(String::isNotBlank)
+                                ?.let { "$it-submenu-$groupIndex" }
+                            val toggle = span(id = "group-expansion-toggle") {
+                                element.setAttribute("role", "button")
+                                element.setAttribute("tabindex", "0")
+                                element.setAttribute("aria-label", requireNotNull(group.expansionLabel))
+                                submenuId?.let { element.setAttribute("aria-controls", it) }
+                                addClass("svd-navigation__group-toggle")
+                                val handle = span(id = "group-expansion-handle") {
+                                    element.setAttribute("aria-hidden", "true")
+                                    addClass("svd-navigation__expansion-handle")
+                                    if (group.expansionHandle == null) {
+                                        +(if (isGroupExpanded(expansionKey)) "▾" else "▸")
+                                    } else {
+                                        group.expansionHandle.invoke(this)
+                                    }
+                                }
+                                if (group.expansionHandle == null) {
+                                    groupExpansionHandles[expansionKey] = handle.element
+                                }
+                            }
+                            toggle.onClick {
+                                setGroupExpanded(expansionKey, !isGroupExpanded(expansionKey))
+                            }
+                            toggle.onEvent {
+                                keyDown { event ->
+                                    val key = event.unsafeCast<KeyboardEvent>().key
+                                    if (key == "Enter" || key == " ") {
+                                        event.preventDefault()
+                                        setGroupExpanded(expansionKey, !isGroupExpanded(expansionKey))
+                                    }
+                                }
+                            }
+                            groupExpansionControls[expansionKey] = toggle.element
+
                             val link = a(id = "link") {
                                 element.setAttribute("href", item.href)
                                 +item.label
                             }
                             links[item.key] = link
                             bindNavigationClick(link, item.key)
-                        }
-                    }
 
-                    group.content?.let { renderContent ->
-                        li(id = "content") { renderContent(this) }
+                            val submenuContainer = ul(id = "group-submenu") {
+                                submenuId?.let { element.setAttribute("id", it) }
+                                addClass("svd-navigation__submenu")
+                                li(id = "content") { requireNotNull(group.content).invoke(this) }
+                            }
+                            groupSubmenus[expansionKey] = submenuContainer.element
+                        }
+
+                        updateGroupExpansion(expansionKey)
+                    } else {
+                        group.items.forEachIndexed { itemIndex, item ->
+                            li(id = "item-$itemIndex") {
+                                val link = a(id = "link") {
+                                    element.setAttribute("href", item.href)
+                                    +item.label
+                                }
+                                links[item.key] = link
+                                bindNavigationClick(link, item.key)
+                            }
+                        }
+
+                        group.content?.let { renderContent ->
+                            li(id = "content") { renderContent(this) }
+                        }
                     }
                 }
             }
@@ -152,6 +238,19 @@ class Navigation<Key : Any> internal constructor(
         expansionHandle?.textContent = if (isExpanded) "▾" else "▸"
         submenu?.let { submenuElement ->
             if (isExpanded) submenuElement.removeAttribute("hidden")
+            else submenuElement.setAttribute("hidden", "")
+        }
+    }
+
+    private fun updateGroupExpansion(expansionKey: String) {
+        val expanded = isGroupExpanded(expansionKey)
+        groupExpansionControls[expansionKey]?.let { toggle ->
+            toggle.setAttribute("aria-expanded", expanded.toString())
+            toggle.setAttribute("data-expanded", expanded.toString())
+        }
+        groupExpansionHandles[expansionKey]?.textContent = if (expanded) "▾" else "▸"
+        groupSubmenus[expansionKey]?.let { submenuElement ->
+            if (expanded) submenuElement.removeAttribute("hidden")
             else submenuElement.setAttribute("hidden", "")
         }
     }
@@ -257,6 +356,23 @@ private fun <Key : Any> validateNavigation(ariaLabel: String, groups: List<Navig
         require(group.className.isBlank() || group.className.none(Char::isWhitespace)) {
             "A navigation group class name must be a single CSS class"
         }
+        require(!group.expandable || !group.expansionKey.isNullOrBlank()) {
+            "An expandable navigation group must have a non-blank expansion key"
+        }
+        require(!group.expandable || group.items.size == 1) {
+            "An expandable navigation group must contain exactly one navigation item"
+        }
+        require(!group.expandable || group.content != null) {
+            "An expandable navigation group must have submenu content"
+        }
+        require(!group.expandable || !group.expansionLabel.isNullOrBlank()) {
+            "An expandable navigation group must have a non-blank expansion label"
+        }
+    }
+
+    val expansionKeys = groups.filter { it.expandable }.mapNotNull { it.expansionKey }
+    require(expansionKeys.distinct().size == expansionKeys.size) {
+        "Expandable navigation group keys must be unique"
     }
 
     val items = groups.flatMap { it.items }

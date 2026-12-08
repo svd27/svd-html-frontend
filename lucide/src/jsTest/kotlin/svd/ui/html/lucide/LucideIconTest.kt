@@ -93,6 +93,16 @@ class LucideIconTest : FunSpec({
         retry.element.querySelectorAll("svg path").length shouldBe 2
     }
 
+    test("provides right and down disclosure chevrons") {
+        val root = Div()
+
+        val right = root.lucideIcon(LucideIcons.ChevronRight)
+        val down = root.lucideIcon(LucideIcons.ChevronDown)
+
+        right.element.querySelector("svg path")?.getAttribute("d") shouldBe "m9 18 6-6-6-6"
+        down.element.querySelector("svg path")?.getAttribute("d") shouldBe "m6 9 6 6 6-6"
+    }
+
     test("rejects invalid icon dimensions and blank labels") {
         val root = Div()
 

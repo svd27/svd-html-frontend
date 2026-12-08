@@ -56,4 +56,56 @@ class NavigationExpansionTest : FunSpec({
             root.dispose()
         }
     }
+
+    test("expands a group's action submenu without consuming its navigation link") {
+        runTest {
+            val root = Div()
+            root.provideCoroutineScope(this)
+            val navigated = mutableListOf<String>()
+            val navigation = root.navigation(
+                id = "chat-navigation",
+                groups = listOf(
+                    NavigationGroup(
+                        items = listOf(NavigationItem("chat", "Chat", "#chat")),
+                        content = { button(id = "new-chat") { +"New chat" } },
+                        expansionKey = "chat-actions",
+                        expandable = true,
+                        initiallyExpanded = false,
+                        expansionLabel = "Chat actions",
+                    ),
+                ),
+                selectedKey = "chat",
+                onNavigate = { key, _ -> navigated += key },
+            )
+            val chatLink = navigation.element.querySelector("a[href='#chat']")!!
+            val toggle = navigation.element.querySelector("span.svd-navigation__group-toggle")!!
+            val submenu = navigation.element.querySelector("#chat-navigation-submenu-0")!!
+
+            navigation.isGroupExpanded("chat-actions") shouldBe false
+            toggle.tagName shouldBe "SPAN"
+            toggle.getAttribute("role") shouldBe "button"
+            toggle.getAttribute("tabindex") shouldBe "0"
+            toggle.nextElementSibling?.tagName shouldBe "A"
+            toggle.getAttribute("aria-expanded") shouldBe "false"
+            submenu.hasAttribute("hidden") shouldBe true
+            submenu.querySelector("button#new-chat")?.textContent shouldBe "New chat"
+
+            chatLink.dispatchEvent(Event(clickEventType))
+            runCurrent()
+            navigated shouldBe listOf("chat")
+
+            navigation.setGroupExpanded("chat-actions", true)
+            navigation.isGroupExpanded("chat-actions") shouldBe true
+            toggle.getAttribute("aria-expanded") shouldBe "true"
+            submenu.hasAttribute("hidden") shouldBe false
+
+            toggle.dispatchEvent(Event(clickEventType))
+            runCurrent()
+            navigation.isGroupExpanded("chat-actions") shouldBe false
+            toggle.getAttribute("aria-expanded") shouldBe "false"
+            submenu.hasAttribute("hidden") shouldBe true
+
+            root.dispose()
+        }
+    }
 })
