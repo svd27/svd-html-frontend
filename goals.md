@@ -5,6 +5,16 @@ integrations for the standalone typed-HTML library.
 
 ## Suggested integrations
 
+### Browser feature detection and frontend delivery (open point)
+
+Consider a separate HTML module for browser capability detection and frontend
+delivery helpers. A host application could attempt its WebAssembly frontend
+first and fall back to JavaScript when startup is unsupported, while checking
+individual browser APIs independently; avoid choosing builds by parsing the
+User-Agent string. Define the module boundary and fallback contract before
+implementation, since capability detection must cover the APIs used by the
+application rather than only WebAssembly availability.
+
 ### IndexedDB wrapper module
 
 The `svd-indexeddb` module (directory `indexdb/`) is an idiomatic Kotlin

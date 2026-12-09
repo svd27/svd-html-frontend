@@ -203,6 +203,23 @@ confirmation.close("confirmed")
 
 Dialogs start closed and their contents follow the managed-container lifecycle; the browser provides native focus handling and Escape-key behavior.
 
+### Non-modal popovers
+
+`popover` creates a managed native HTML popover, using automatic light dismissal by default. Automatic popovers close on outside interaction or Escape; choose `PopoverMode.MANUAL` when the caller should control dismissal. The browser displays the popover in its top layer, but does not choose its position or size, so provide application-specific CSS. The component requires a modern browser with the HTML Popover API; capability detection and a frontend fallback remain an open library direction in [`goals.md`](goals.md).
+
+```kotlin
+val editor = root.popover("prompt-editor") {
+    h2 { +"Prompt editor" }
+    p { +"Edit this prompt without leaving the conversation." }
+}
+
+editor.show()
+editor.isOpen // true while the browser displays it
+editor.hide()
+```
+
+Use a regular button's click handler or a native `popovertarget` attribute to connect a trigger. The popover remains non-modal, so the surrounding page is not made inert; focus management and positioning are the host application's responsibility.
+
 Core forms are independent of Ballast and transport. Register controls with a stable field key, an error container, and an optional validator; validators receive the current field value and all registered values:
 
 ```kotlin
