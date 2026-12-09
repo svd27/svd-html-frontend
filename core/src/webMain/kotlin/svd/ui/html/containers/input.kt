@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.onEach
 import svd.ui.html.Tag
 import web.html.HTMLInputElement
+import web.html.HTMLLabelElement
+import web.html.HTMLOptionElement
 import web.html.HTMLSelectElement
 import web.html.HTMLTextAreaElement
 import web.html.HTMLElement
@@ -109,6 +111,38 @@ class TextInput(id: String = "") : Input(InputType.TEXT, id)
 
 fun <T : HTMLElement> Container<T>.textInput(id: String = "", init: TextInput.() -> Unit = {}): TextInput =
     add(id, TextInput::class, ::TextInput, init)
+
+/** A typed HTML label whose [htmlFor] property associates it with a form control. */
+class Label(id: String = "") : Container<HTMLLabelElement>(Tag.Label, id) {
+    var htmlFor: String
+        get() = element.getAttribute("for").orEmpty()
+        set(value) {
+            element.setAttribute("for", value)
+        }
+}
+
+/** Adds a managed HTML `<label>` with an optional stable identifier. */
+fun <T : HTMLElement> Container<T>.label(id: String = "", init: Label.() -> Unit = {}): Label =
+    add(id, Label::class, ::Label, init)
+
+/** A typed HTML option for building dynamic select contents. */
+class Option(id: String = "") : Container<HTMLOptionElement>(Tag.Option, id) {
+    var value: String
+        get() = element.value
+        set(value) {
+            element.value = value
+        }
+
+    var disabled: Boolean
+        get() = element.disabled
+        set(value) {
+            element.disabled = value
+        }
+}
+
+/** Adds a managed HTML `<option>` to a select. */
+fun <T : HTMLElement> Container<T>.option(id: String = "", init: Option.() -> Unit = {}): Option =
+    add(id, Option::class, ::Option, init)
 
 class Checkbox(id: String = "") : Input(InputType.CHECKBOX, id) {
     var checked: Boolean
