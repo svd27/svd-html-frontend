@@ -185,7 +185,23 @@ Theme.mode = ThemeMode.LIGHT
 Theme.mode = ThemeMode.SYSTEM
 ```
 
-Core does not create a selector or persist the selection. Applications choose the control and persistence policy. Link the CSS frameworks and application stylesheets from the host page as usual.
+Core does not create a selector. Persistence is opt-in: call `Theme.enablePersistence()` during startup to restore and persist the selected mode. Light and dark selections are saved in local storage; choosing system mode removes the saved preference. Pass a `LocalStorageKey<ThemeMode>` to use an application-specific key, and call `Theme.disablePersistence()` to stop future writes without deleting the last saved preference. Link the CSS frameworks and application stylesheets from the host page as usual.
+
+## Browser local storage
+
+`LocalStorage` stores typed values as JSON. Create a key for a serializable type, then use `get`, `put`, and `remove`:
+
+```kotlin
+@Serializable
+data class Preferences(val compactView: Boolean, val pageSize: Int)
+
+val preferencesKey = localStorageKey<Preferences>("my-app.preferences")
+LocalStorage.put(preferencesKey, Preferences(compactView = true, pageSize = 25))
+val preferences = LocalStorage.get(preferencesKey)
+LocalStorage.remove(preferencesKey)
+```
+
+`get` returns `null` when no value exists. Invalid JSON, serialization failures, and browser storage errors are propagated to the caller. Use unique key names per application and avoid storing sensitive data in browser local storage.
 
 ## Dialogs and forms
 
