@@ -93,6 +93,15 @@ class LucideIconTest : FunSpec({
         retry.element.querySelectorAll("svg path").length shouldBe 2
     }
 
+    test("provides an AI sparkles icon") {
+        val root = Div()
+
+        val sparkles = root.lucideIcon(LucideIcons.Sparkles)
+
+        sparkles.element.querySelectorAll("svg path").length shouldBe 2
+        sparkles.element.querySelectorAll("svg circle").length shouldBe 1
+    }
+
     test("provides right and down disclosure chevrons") {
         val root = Div()
 
