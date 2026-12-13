@@ -101,6 +101,29 @@ Use `bindValuesInRegion` when a flow renders sibling content that should update 
 
 `bindItems` renders a `Flow<Collection<T>>` into a managed region. It reuses item containers by unique key, updates and reorders retained rows, and disposes rows whose keys disappear. Install a collection binding once on a container, outside a render block that may run repeatedly; re-installing it is rejected. Its item render block can be rerun for retained items, so use the reconciled APIs there for handlers and value bindings.
 
+## Carousel
+
+`carousel` adds a named `<section>` containing a focusable, horizontally scrollable list of cards and compact previous/next buttons. Supply a stable managed `id`, a non-blank accessible name, and card content; use stable card keys when their presence or order can change:
+
+```kotlin
+root.carousel("featured-characters", ariaLabel = "Featured characters") {
+    card("alice") {
+        article {
+            h3 { +"Alice" }
+            p { +"A character card." }
+        }
+    }
+    card("bob") {
+        article {
+            h3 { +"Bob" }
+            p { +"Another character card." }
+        }
+    }
+}
+```
+
+The cards remain ordinary list items and can contain any HTML DSL content. The optional `carousel.css` stylesheet provides a compact control row, horizontal scrolling, scroll snapping, and reduced-motion behavior; link it from the host page to apply the layout. Native horizontal scrolling remains available when the stylesheet is not linked.
+
 ## Navigation
 
 `Navigation` renders a labeled `<nav>` landmark with ordinary links. Its `select` method updates `aria-current="page"`; `onNavigate` receives the original DOM event synchronously, allowing client-side routing to prevent native navigation:

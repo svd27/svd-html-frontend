@@ -1,0 +1,66 @@
+.svd-carousel {
+    min-width: 0;
+}
+
+.svd-carousel__controls {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.25rem;
+    margin-bottom: 0.35rem;
+}
+
+.svd-carousel__control {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.svd-carousel__control:hover {
+    background: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+.svd-carousel__control:focus-visible,
+.svd-carousel__viewport:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
+.svd-carousel__viewport {
+    min-width: 0;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scroll-behavior: smooth;
+    scroll-padding-inline: 0.25rem;
+    scroll-snap-type: inline mandatory;
+    scrollbar-width: thin;
+}
+
+.svd-carousel__cards {
+    display: flex;
+    gap: 0.75rem;
+    margin: 0;
+    padding: 0.25rem 0.15rem 0.75rem;
+    list-style: none;
+}
+
+.svd-carousel__card {
+    flex: 0 0 min(82vw, 20rem);
+    min-width: 0;
+    scroll-snap-align: start;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .svd-carousel__viewport {
+        scroll-behavior: auto;
+    }
+}
