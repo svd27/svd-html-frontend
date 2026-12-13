@@ -18,16 +18,18 @@ class CarouselTest : FunSpec({
             val root = Div()
             root.provideCoroutineScope(this)
             document.body.appendChild(root.element)
-            var carousel: Carousel? = null
+            var carouselComponent: Carousel? = null
 
             root.render {
-                carousel = root.carousel("featured", "Featured stories") {
-                    card("first") { article { +"First story" } }
-                    card("second") { article { +"Second story" } }
-                    card("third") { article { +"Third story" } }
+                root.div("carousel-parent") {
+                    carouselComponent = carousel("featured", "Featured stories") {
+                        card("first") { article { +"First story" } }
+                        card("second") { article { +"Second story" } }
+                        card("third") { article { +"Third story" } }
+                    }
                 }
             }
-            val renderedCarousel = requireNotNull(carousel)
+            val renderedCarousel = requireNotNull(carouselComponent)
             val viewport = renderedCarousel.element.querySelector(".svd-carousel__viewport")!!
             val cards = renderedCarousel.element.querySelector(".svd-carousel__cards")!!
             val previous = renderedCarousel.element.querySelector("button.svd-carousel__control")!!
@@ -57,9 +59,11 @@ class CarouselTest : FunSpec({
 
             val secondCard = renderedCarousel.element.querySelector("[data-svd-id='second']")
             root.render {
-                root.carousel("featured", "Saved stories") {
-                    card("second") { article { +"Updated second story" } }
-                    card("fourth") { article { +"Fourth story" } }
+                root.div("carousel-parent") {
+                    carouselComponent = carousel("featured", "Saved stories") {
+                        card("second") { article { +"Updated second story" } }
+                        card("fourth") { article { +"Fourth story" } }
+                    }
                 }
             }
 

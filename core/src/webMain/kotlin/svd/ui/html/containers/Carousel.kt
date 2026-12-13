@@ -74,7 +74,6 @@ fun <T : HTMLElement> Container<T>.carousel(
     init: Carousel.() -> Unit = {},
 ): Carousel {
     require(ariaLabel.isNotBlank()) { "A carousel must have a non-blank accessible label" }
-    return managedComponent(id, Carousel::class, { Carousel(ariaLabel) }) {
-        renderCards(ariaLabel, init)
-    }
+    return managedComponent(id, Carousel::class, { Carousel(ariaLabel) })
+        .also { carousel -> carousel.renderCards(ariaLabel, init) }
 }
