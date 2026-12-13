@@ -16,6 +16,28 @@ class LucideIcon internal constructor(
 
 /** The initial, tree-shakeable selection of Lucide icons provided by this module. */
 object LucideIcons {
+    val FileText = LucideIcon(
+        name = "file-text",
+        elements = """
+            <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"></path>
+            <path d="M14 2v6h6"></path>
+            <path d="M10 9H8"></path>
+            <path d="M16 13H8"></path>
+            <path d="M16 17H8"></path>
+        """.trimIndent(),
+    )
+
+    val Trash2 = LucideIcon(
+        name = "trash-2",
+        elements = """
+            <path d="M10 11v6"></path>
+            <path d="M14 11v6"></path>
+            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"></path>
+            <path d="M3 6h18"></path>
+            <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+        """.trimIndent(),
+    )
+
     val Sparkles = LucideIcon(
         name = "sparkles",
         elements = """

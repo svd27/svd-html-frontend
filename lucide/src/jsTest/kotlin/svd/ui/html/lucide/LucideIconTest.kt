@@ -102,6 +102,16 @@ class LucideIconTest : FunSpec({
         sparkles.element.querySelectorAll("svg circle").length shouldBe 1
     }
 
+    test("provides image prompt and delete action icons") {
+        val root = Div()
+
+        val prompt = root.lucideIcon(LucideIcons.FileText)
+        val delete = root.lucideIcon(LucideIcons.Trash2)
+
+        prompt.element.querySelectorAll("svg path").length shouldBe 5
+        delete.element.querySelectorAll("svg path").length shouldBe 5
+    }
+
     test("provides right and down disclosure chevrons") {
         val root = Div()
 
