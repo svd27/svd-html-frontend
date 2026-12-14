@@ -41,7 +41,10 @@ interface StoreScope {
 
     fun index(name: String): IndexScope
 
-    /** Lazily streams entries; prefer over materializing large result sets. */
+    /**
+     * Lazily emits cursor entries. Browser implementations buffer rows while a collector suspends so the
+     * transaction stays active; constrain large scans with [range] when consumers may be slow.
+     */
     fun cursor(range: KeyRange? = null, direction: Direction = Direction.NEXT): Flow<CursorEntry>
 }
 
@@ -52,6 +55,9 @@ interface IndexScope {
     /** Primary keys only — cheap; the primitive for cross-index intersection. */
     suspend fun keys(range: KeyRange? = null): List<Key>
 
+    /**
+     * Emits matching entries, buffering rows while a collector suspends so the browser transaction stays active.
+     */
     fun entries(range: KeyRange? = null, direction: Direction = Direction.NEXT): Flow<CursorEntry>
 }
 

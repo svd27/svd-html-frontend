@@ -7,8 +7,11 @@ import js.date.Date
 import js.reflect.unsafeCast
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -337,13 +340,34 @@ private fun Direction.toNativeDirection(): IDBCursorDirection = when (this) {
     Direction.PREV_UNIQUE -> IDBCursorDirection.prevunique
 }
 
-private fun cursorEntries(request: IDBRequest<IDBCursorWithValue?>): Flow<CursorEntry> = flow {
-    while (true) {
-        val cursor = request.await() ?: break
-        emit(CursorEntry(cursor.key.toKey(), cursor.primaryKey.toKey(), requireNotNull(cursor.value.toJsonObject())))
-        cursor.`continue`()
+private fun cursorEntries(request: IDBRequest<IDBCursorWithValue?>): Flow<CursorEntry> = callbackFlow<CursorEntry> {
+    request.onsuccess = EventHandler {
+        try {
+            val cursor = request.result
+            if (cursor == null) {
+                close()
+            } else {
+                val entry = CursorEntry(
+                    cursor.key.toKey(),
+                    cursor.primaryKey.toKey(),
+                    requireNotNull(cursor.value.toJsonObject()),
+                )
+                cursor.`continue`()
+                val sendResult = trySend(entry)
+                if (sendResult.isFailure) close(sendResult.exceptionOrNull())
+            }
+        } catch (error: Throwable) {
+            close(error.toIndexedDbException())
+        }
     }
-}
+    request.onerror = EventHandler {
+        close(request.error.toIndexedDbException())
+    }
+    awaitClose {
+        request.onsuccess = null
+        request.onerror = null
+    }
+}.buffer(Channel.UNLIMITED)
 
 private suspend fun <T : JsAny?> IDBRequest<T>.await(): T = suspendCancellableCoroutine { continuation ->
     onsuccess = EventHandler {

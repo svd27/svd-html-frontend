@@ -4,6 +4,8 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -128,6 +130,42 @@ class BrowserIndexedDbTest : FunSpec({
 
             openedDatabase.readWrite("profiles") { store("profiles").delete(Key.Str("profile-1")) }
             openedDatabase.readOnly("profiles") { store("profiles").count() } shouldBe 0
+        } finally {
+            database?.close()
+            deleteNativeDatabase(name)
+        }
+    }
+
+    test("streams cursor results when a flow consumer suspends") {
+        val name = uniqueDatabaseName()
+        var database: Database? = null
+
+        try {
+            val openedDatabase = BrowserIndexedDb.open(
+                DatabaseSchema(
+                    name = name,
+                    version = 1,
+                    stores = listOf(ObjectStoreSchema(name = "records", keyPath = "id")),
+                ),
+            )
+            database = openedDatabase
+            openedDatabase.readWrite("records") {
+                listOf("record-1", "record-2").forEach { id ->
+                    store("records").put(buildJsonObject { put("id", id) })
+                }
+            }
+
+            val streamedKeys = openedDatabase.readOnly("records") {
+                store("records").cursor()
+                    .map { entry ->
+                        delay(1)
+                        entry
+                    }
+                    .toList()
+                    .map { entry -> entry.primaryKey }
+            }
+
+            streamedKeys shouldBe listOf(Key.Str("record-1"), Key.Str("record-2"))
         } finally {
             database?.close()
             deleteNativeDatabase(name)
