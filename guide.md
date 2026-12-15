@@ -200,6 +200,8 @@ nav.setGroupExpanded("chat-actions", true)
 
 `AppLayout` provides a page root with header, start/end aside, main, and footer regions. `BorderLayout` provides an article with header, start/end aside, center section, and footer. The optional `svd-layout.css` stylesheet supplies a responsive CSS Grid layout using the semantic `.applayout` and `.borderlayout` roots, native region elements, and `.start`, `.end`, and `.center` position classes. It is not injected automatically: serve and link it from the host page. Keep region builder order aligned with reading and keyboard order, and provide accessible names for complementary asides.
 
+Pass `fillViewport = true` to `AppLayout` or `appLayout()` to pin the shell to `100dvh` with `overflow: hidden` (`.applayout--viewport`). The header and footer stay visible while `main` and the start/end asides get `min-height: 0; overflow-y: auto`: long forms scroll inside `main`, and chat windows with `height: 100%` can bound their own transcript scroll area. Below `48rem`, the layout returns to normal document flow so stacked single-column content is never clipped.
+
 `Theme.mode` controls the document root theme. It defaults to `ThemeMode.SYSTEM`; `LIGHT` and `DARK` set the root `data-theme` and update `color-scheme` for stylesheets that use those conventions:
 
 ```kotlin

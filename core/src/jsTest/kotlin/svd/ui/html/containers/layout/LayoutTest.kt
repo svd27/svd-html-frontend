@@ -47,6 +47,19 @@ class LayoutTest : FunSpec({
         layout.dispose()
     }
 
+    test("AppLayout fillViewport opts into the pinned viewport modifier class") {
+        val layout = AppLayout(fillViewport = true)
+        layout.provideCoroutineScope(CoroutineScope(currentCoroutineContext()))
+
+        layout.hasClass("applayout") shouldBe true
+        layout.hasClass("applayout--viewport") shouldBe true
+        layout.dispose()
+
+        val nested = svd.ui.html.containers.Div("host").appLayout("nested", fillViewport = true) {}
+        nested.hasClass("applayout--viewport") shouldBe true
+        nested.dispose()
+    }
+
     test("BorderLayout is an independent article layout with a section center") {
         val appLayout = AppLayout()
         val borderLayout = BorderLayout()
