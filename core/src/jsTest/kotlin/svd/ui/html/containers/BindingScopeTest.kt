@@ -10,6 +10,7 @@ import io.kotest.matchers.shouldNotBe
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import svd.ui.html.getManagedChildKey
+import kotlin.js.unsafeCast
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -445,5 +446,31 @@ class BindingScopeTest : FunSpec({
         disposals shouldBe 0
         root.dispose()
         disposals shouldBe 1
+    }
+
+    test("onClick on a reused control invokes the latest render handler") {
+        val root = Div()
+        root.provideCoroutineScope(CoroutineScope(currentCoroutineContext()))
+        val version = MutableStateFlow(1)
+        val clicked = mutableListOf<Int>()
+
+        root.bindContent(version) { current ->
+            button(id = "action") { +"Run $current" }.onClick { clicked += current }
+        }
+
+        eventually(5.seconds) {
+            root.element.textContent shouldBe "Run 1"
+        }
+        root.element.firstElementChild!!.unsafeCast<web.html.HTMLButtonElement>().click()
+        version.value = 2
+        eventually(5.seconds) {
+            root.element.textContent shouldBe "Run 2"
+        }
+        root.element.firstElementChild!!.unsafeCast<web.html.HTMLButtonElement>().click()
+
+        eventually(5.seconds) {
+            clicked shouldBe listOf(1, 2)
+        }
+        root.dispose()
     }
 })
