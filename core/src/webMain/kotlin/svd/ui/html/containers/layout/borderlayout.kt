@@ -5,9 +5,13 @@ import svd.ui.html.containers.*
 import web.html.HTMLDivElement
 import web.html.HTMLElement
 
-class AppLayout(id: String = "") : Container<HTMLDivElement>(Tag.Div, id) {
+class AppLayout(
+    id: String = "",
+    fillViewport: Boolean = false,
+) : Container<HTMLDivElement>(Tag.Div, id) {
     init {
         addClass("applayout")
+        if (fillViewport) addClass("applayout--viewport")
     }
 
     fun header(init: Header.() -> Unit = {}): Header =
@@ -63,8 +67,11 @@ class BorderLayout(id: String = "") : CustomContainer<HTMLElement>(Tag.Article, 
     fun footer(init: Footer.() -> Unit = {}): Footer = renderSlot("footer", ::Footer, init)
 }
 
-fun Container<*>.appLayout(id: String = "", init: AppLayout.() -> Unit = {}): AppLayout =
-    add(id, AppLayout::class, ::AppLayout, init)
+fun Container<*>.appLayout(
+    id: String = "",
+    fillViewport: Boolean = false,
+    init: AppLayout.() -> Unit = {},
+): AppLayout = add(id, AppLayout::class, { AppLayout(fillViewport = fillViewport) }, init)
 
 fun Container<*>.borderLayout(id: String = "", init: BorderLayout.() -> Unit = {}): BorderLayout =
     add(id, BorderLayout::class, ::BorderLayout, init)

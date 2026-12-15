@@ -65,6 +65,25 @@
         "footer footer footer";
 }
 
+.applayout--viewport {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.applayout--viewport > header,
+.applayout--viewport > footer {
+    min-width: 0;
+}
+
+.applayout--viewport > main,
+.applayout--viewport > aside.start,
+.applayout--viewport > aside.end {
+    min-height: 0;
+    overflow-y: auto;
+}
+
 .borderlayout {
     grid-template-areas:
         "header header header"
@@ -86,6 +105,13 @@
             "main"
             "end"
             "footer";
+    }
+
+    .applayout--viewport {
+        height: auto;
+        min-height: 100vh;
+        min-height: 100dvh;
+        overflow: visible;
     }
 
     .borderlayout {
