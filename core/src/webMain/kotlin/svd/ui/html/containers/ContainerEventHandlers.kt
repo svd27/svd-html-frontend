@@ -12,7 +12,7 @@ private class EventHandlerBinding(
     handler: (Event) -> Unit
 ) : BindingHandle {
     private var handler: (Event) -> Unit = handler
-    private val listener: (Event) -> Unit = { event -> handler(event) }
+    private val listener: (Event) -> Unit = { event -> this@EventHandlerBinding.handler(event) }
 
     init {
         container.element.addEventListener(type, listener)
