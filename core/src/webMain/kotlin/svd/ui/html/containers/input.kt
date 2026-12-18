@@ -2,11 +2,19 @@
 
 package svd.ui.html.containers
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
 import svd.ui.html.Tag
+import web.events.Event
+import web.events.EventType
+import web.events.addEventListener
+import web.events.removeEventListener
 import web.html.HTMLInputElement
 import web.html.HTMLLabelElement
 import web.html.HTMLOptionElement
@@ -27,6 +35,24 @@ interface ValueContainer<T: HTMLElement> {
     fun valueChangesFlow(): Flow<String>
 
     fun bindValue(values: Flow<String>)
+
+    /**
+     * Synchronizes this control's [value] with [values] in both directions.
+     *
+     * State emissions update the DOM value only when it differs, so the cursor is not moved when the state
+     * already reflects what the user typed. User edits invoke [onValueChange] on `input` for [InputContainer]
+     * implementations (such as [TextInput] and [TextArea]) and on `change` for other controls (such as [Select]).
+     * Older state echoes arriving before [onValueChange] is processed are ignored so in-flight typing is not
+     * overwritten, while external state changes (for example applying an AI proposal) still update the control.
+     *
+     * The binding is reconciled by control identity and event role, so it is safe inside re-running render blocks
+     * such as `bindContent`. The receiver must be a [Container].
+     */
+    fun bindValue(values: Flow<String>, onValueChange: (String) -> Unit) {
+        val control = this as? Container<*> ?: error("Two-way value binding requires a Container")
+        val eventType = if (this is InputContainer<*>) inputEventType else changeEventType
+        control.bindTwoWayValue(values, eventType, { value }, { value = it }, { value }, onValueChange)
+    }
 }
 
 interface TypedContainer<T: HTMLElement,U: Any> : ValueContainer<T> {
@@ -38,11 +64,44 @@ interface TypedContainer<T: HTMLElement,U: Any> : ValueContainer<T> {
 
     fun bindValue(values: Flow<U>)
     fun typedChangeFlow(): Flow<U> = valueChangesFlow().mapNotNull(::convertTo)
+
+    /**
+     * Synchronizes this control's typed value with [values] in both directions using [convert] and [convertTo].
+     * User edits are sent on `change` events; unparseable intermediate values (where [convertTo] returns `null`)
+     * are ignored. The binding is reconciled and must be installed on a [Container].
+     */
+    fun bindTypedValue(values: Flow<U>, onValueChange: (U) -> Unit) {
+        val control = this as? Container<*> ?: error("Two-way value binding requires a Container")
+        control.bindTwoWayValue(
+            values,
+            changeEventType,
+            { convertTo(value) },
+            { value = convert(it) },
+            { convertTo(value) },
+            onValueChange,
+        )
+    }
 }
 
 interface InputContainer<T: HTMLElement> : ValueContainer<T> {
     fun valueInputFlow(): Flow<InputEvent>
     fun valueKeyFlow(): Flow<KeyboardEvent>
+
+    /**
+     * Two-way value binding that reports edits on `input` events as the user types when [immediate] is true
+     * (the default), or on committed `change` events when [immediate] is false.
+     */
+    fun bindInputValue(values: Flow<String>, onValueChange: (String) -> Unit, immediate: Boolean = true) {
+        val control = this as? Container<*> ?: error("Two-way value binding requires a Container")
+        control.bindTwoWayValue(
+            values,
+            if (immediate) inputEventType else changeEventType,
+            { value },
+            { value = it },
+            { value },
+            onValueChange,
+        )
+    }
 }
 
 enum class InputType(val htmlValue: String) {
@@ -155,6 +214,14 @@ class Checkbox(id: String = "") : Input(InputType.CHECKBOX, id) {
 fun <T : HTMLElement> Container<T>.checkbox(id: String = "", init: Checkbox.() -> Unit = {}): Checkbox =
     add(id, Checkbox::class, ::Checkbox, init)
 
+/**
+ * Synchronizes this checkbox's [Checkbox.checked] state with [values] in both directions, reporting user toggles
+ * via [onCheckedChange] on `change` events. The binding is reconciled and must be installed on a [Container].
+ */
+fun Checkbox.bindChecked(values: Flow<Boolean>, onCheckedChange: (Boolean) -> Unit) {
+    bindTwoWayValue(values, changeEventType, { checked }, { checked = it }, { checked }, onCheckedChange)
+}
+
 class PasswordInput(id: String = "") : Input(InputType.PASSWORD, id)
 
 fun <T : HTMLElement> Container<T>.passwordInput(init: PasswordInput.() -> Unit): PasswordInput =
@@ -228,6 +295,21 @@ class EnumSelect<E : Enum<E>> internal constructor(
 
     /** Binds a flow of selected enum sets to this control. */
     fun bindSelectedValues(values: Flow<Set<E>>) = bindValues(values) { selectedValues = it }
+
+    /**
+     * Synchronizes [selectedValues] with [values] in both directions, reporting user selection changes via
+     * [onSelectionChange] on `change` events. The binding is reconciled.
+     */
+    fun bindSelectedValues(values: Flow<Set<E>>, onSelectionChange: (Set<E>) -> Unit) {
+        bindTwoWayValue(
+            values,
+            changeEventType,
+            { selectedValues },
+            { selectedValues = it },
+            { selectedValues },
+            onSelectionChange,
+        )
+    }
 }
 
 private class EnumSelectOption<E : Enum<E>>(
@@ -278,6 +360,10 @@ class TypedSelect<T: Any>(id: String = "", val convertFrom: (String) -> T?, val 
 fun<T: HTMLElement, U: Any> Container<T>.select(id: String="", convertFrom: (String) -> U?, convertTo: (U) -> String = {it.toString()}, init: Select.() -> Unit): TypedSelect<U> = add(TypedSelect<U>(id, convertFrom, convertTo), init)
 fun <T : HTMLElement> Container<T>.select(init: Select.() -> Unit): Select = add(Select(), init)
 
+/** Adds a managed untyped `<select>` with a stable identifier. */
+fun <T : HTMLElement> Container<T>.select(id: String, init: Select.() -> Unit = {}): Select =
+    add(id, Select::class, ::Select, init)
+
 class TextArea(id: String = "") : Container<HTMLTextAreaElement>(Tag.Textarea, id),
     InputContainer<HTMLTextAreaElement> {
     override var value: String
@@ -301,4 +387,108 @@ class TextArea(id: String = "") : Container<HTMLTextAreaElement>(Tag.Textarea, i
 /** Adds a managed HTML `<textarea>` with an optional stable identifier. */
 fun <T : HTMLElement> Container<T>.textArea(id: String = "", init: TextArea.() -> Unit = {}): TextArea =
     add(TextArea(id), init)
+
+private data class TwoWayValueRole(val eventType: EventType<Event>)
+
+private fun <C, V : Any> C.bindTwoWayValue(
+    values: Flow<V>,
+    eventType: EventType<Event>,
+    readValue: () -> V?,
+    writeValue: (V) -> Unit,
+    parseEventValue: () -> V?,
+    onValueChange: (V) -> Unit,
+) where C : Container<*> {
+    registerBinding(
+        role = TwoWayValueRole(eventType),
+        create = { scope ->
+            TwoWayValueBinding(
+                scope = scope,
+                attach = { listener -> element.addEventListener(eventType, listener) },
+                detach = { listener -> element.removeEventListener(eventType, listener) },
+                readValue = readValue,
+                writeValue = writeValue,
+                parseEventValue = parseEventValue,
+            ).also { it.bind(values, onValueChange) }
+        },
+        refresh = { binding ->
+            @Suppress("UNCHECKED_CAST")
+            (binding as TwoWayValueBinding<V>).bind(values, onValueChange)
+        },
+    )
+}
+
+private class TwoWayValueBinding<V : Any>(
+    scope: CoroutineScope,
+    attach: (listener: (Event) -> Unit) -> Unit,
+    private val detach: (listener: (Event) -> Unit) -> Unit,
+    private val readValue: () -> V?,
+    private val writeValue: (V) -> Unit,
+    private val parseEventValue: () -> V?,
+) : BindingHandle {
+    private val bindingScope = scope
+    private var values: Flow<V> = emptyFlow()
+    private var onValueChange: (V) -> Unit = {}
+    private var collectJob: Job? = null
+    private var hasPending = false
+    private var pendingValue: V? = null
+    private var hasFlowValue = false
+    private var lastFlowValue: V? = null
+    private var disposed = false
+
+    private val listener: (Event) -> Unit = {
+        if (!disposed) {
+            val parsed = parseEventValue()
+            if (parsed != null) {
+                pendingValue = parsed
+                hasPending = true
+                onValueChange(parsed)
+            }
+        }
+    }
+
+    init {
+        attach(listener)
+    }
+
+    fun bind(flow: Flow<V>, onChange: (V) -> Unit) {
+        if (disposed) return
+        onValueChange = onChange
+        if (values !== flow) {
+            values = flow
+            hasPending = false
+            pendingValue = null
+            hasFlowValue = false
+            lastFlowValue = null
+            collectJob?.cancel()
+            collectJob = bindingScope.launch {
+                flow.collect { incoming ->
+                    val previous = lastFlowValue
+                    val hadPrevious = hasFlowValue
+                    lastFlowValue = incoming
+                    hasFlowValue = true
+                    when {
+                        hasPending && incoming == pendingValue -> {
+                            hasPending = false
+                            pendingValue = null
+                        }
+                        hasPending && hadPrevious && incoming == previous -> Unit
+                        else -> {
+                            hasPending = false
+                            pendingValue = null
+                            if (readValue() != incoming) writeValue(incoming)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    override fun dispose() {
+        if (disposed) return
+        disposed = true
+        collectJob?.cancel()
+        collectJob = null
+        detach(listener)
+    }
+}
 

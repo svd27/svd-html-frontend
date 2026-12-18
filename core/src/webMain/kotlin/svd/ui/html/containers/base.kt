@@ -295,6 +295,18 @@ open class Container<T : HTMLElement> internal constructor(tag: Tag<T>, id: Stri
 
     fun reorderChildren(orderedChildren: List<Container<*>>) = reorderManagedChildren(orderedChildren)
 
+    /**
+     * Replaces all content in this container (or the active `bindContent` region) with a single plain text node.
+     *
+     * **Warning — destructive to child containers and bindings:** calling `setText` immediately disposes every
+     * managed child container, nested `bindContent` region, and event/value binding owned by this container or
+     * region. It is intended for plain-text targets such as `bindContent(status) { setText(it) }` or labels.
+     *
+     * Do **not** call `setText("")` at the start of a render block to "clear before rebuilding". Managed render
+     * passes (`render`, `renderBindingPass`, and `bindContent`) already remove children omitted from the new pass,
+     * while a preceding `setText("")` defeats keyed child reuse and needlessly tears down form controls and
+     * listeners. To update form values from state, prefer the two-way `bindValue` bindings on value controls.
+     */
     fun setText(text: String) {
         val region = activeBindingRegion
         if (region == null) {

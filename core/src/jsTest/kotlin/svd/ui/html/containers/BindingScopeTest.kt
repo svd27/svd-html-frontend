@@ -10,6 +10,8 @@ import io.kotest.matchers.shouldNotBe
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import svd.ui.html.getManagedChildKey
+import web.events.Event
+import web.events.EventType
 import kotlin.js.unsafeCast
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -471,6 +473,70 @@ class BindingScopeTest : FunSpec({
         eventually(5.seconds) {
             clicked shouldBe listOf(1, 2)
         }
+        root.dispose()
+    }
+
+    test("rebuilding a form region keeps change handlers, nested chips, and value bindings working") {
+        val root = Div()
+        root.provideCoroutineScope(CoroutineScope(currentCoroutineContext()))
+        val revision = MutableStateFlow(0)
+        val sceneType = MutableStateFlow("opening")
+        val clicked = mutableListOf<String>()
+        val changeEventType = "change".toJsString().unsafeCast<EventType<Event>>()
+
+        root.bindContent(revision) { currentRevision ->
+            setText("")
+            div(id = "editor") {
+                div(id = "type-field") {
+                    select(
+                        id = "type-select",
+                        convertFrom = { value -> value },
+                        convertTo = { value: String -> value },
+                    ) {
+                        option("opening") {
+                            value = "opening"
+                            +"Opening"
+                        }
+                        option("dialogue") {
+                            value = "dialogue"
+                            +"Dialogue"
+                        }
+                        value = sceneType.value
+                        onEvent {
+                            change { sceneType.value = element.value }
+                        }
+                    }.bindValues(sceneType) { element.value = it }
+                }
+                div(id = "chips") {
+                    bindContent(sceneType, role = "scene-type-chips") { selected ->
+                        button(id = "chip-dialogue") {
+                            if (selected == "dialogue") element.setAttribute("data-selected", "true")
+                            +"Dialogue"
+                        }.onClick {
+                            clicked += "chip:$currentRevision"
+                            sceneType.value = "dialogue"
+                        }
+                    }
+                }
+            }
+        }
+
+        eventually(5.seconds) { root.element.textContent shouldBe "OpeningDialogueDialogue" }
+        root.element.querySelector("button")!!.unsafeCast<web.html.HTMLButtonElement>().click()
+        eventually(5.seconds) { clicked shouldBe listOf("chip:0") }
+
+        revision.value = 1
+        eventually(5.seconds) {
+            root.element.querySelector("button")!!.getAttribute("data-selected") shouldBe "true"
+        }
+
+        val select = root.element.querySelector("select")!!.unsafeCast<web.html.HTMLSelectElement>()
+        select.value = "opening"
+        select.dispatchEvent(Event(changeEventType))
+        eventually(5.seconds) { sceneType.value shouldBe "opening" }
+
+        root.element.querySelector("button")!!.unsafeCast<web.html.HTMLButtonElement>().click()
+        eventually(5.seconds) { clicked shouldBe listOf("chip:0", "chip:1") }
         root.dispose()
     }
 })

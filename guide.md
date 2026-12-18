@@ -93,13 +93,64 @@ tabs.addTab("security", "Security", Div().apply { +"Security settings" })
 
 Use the stable parent-local keys to select or remove views. `TabPanel.addView` uses the key as its tab label; use `addTab` when the visible label should differ.
 
-The unary `+` text DSL appends a text node at that point in the content. During a managed render pass, text nodes are reconciled by render position, so changed text updates in place and omitted text is removed on the next pass. Use `setText(text)` when content should be replaced instead.
+The unary `+` text DSL appends a text node at that point in the content. During a managed render pass, text nodes are reconciled by render position, so changed text updates in place and omitted text is removed on the next pass. Use `setText(text)` when the entire content of a container or region should be replaced by plain text.
+
+> **Warning: `setText` is destructive.** Calling `setText` immediately disposes all managed child containers, nested `bindContent` regions, and event/value bindings in the current container or region. Do **not** call `setText("")` at the start of a render block to "clear before rebuilding": managed render passes already remove children omitted from the new pass, and clearing first defeats keyed child reuse (destroying focus, text selection, and nested bindings). Use `setText` for plain-text targets such as `bindContent(status) { setText(it) }`, and use two-way `bindValue` bindings for editable form fields.
 
 `bindValues` and related Flow bindings are lifecycle-bound to their container. Reinstalling a binding with the same role refreshes its applier rather than adding a second collector. Event handlers declared through `onEvent { ... }` or `onClick` are reconciled during renders, so rerendering a control refreshes its handler instead of stacking listeners. The event DSL covers click, double-click, change, input, focus, blur, submit, keyboard, and pointer events. An event handler starts synchronously and continues in its container scope after its first suspension, so calling `preventDefault()` in the handler takes effect before the browser's default action. For example, use `form.onEvent { submit { event -> event.preventDefault(); save() } }` for custom form submission, or `textarea.onEvent { keyDown { event -> ... } }` for keyboard handling. Flow-style event APIs such as `clickedFlow()` are cold flows; each collector adds a DOM listener that is removed when collection stops. Because an unowned collector would stack listeners on every collection, these flows check their collecting context and throw unless it is owned — a reconciled binding such as `bindValues` or `bindTo`, or a container's own component scope, qualifies; a bare `GlobalScope`, ViewModel scope, or ad-hoc scope does not.
 
-Use `bindValuesInRegion` when a flow renders sibling content that should update independently of other content in the same container. It gives the binding a comment-bounded DOM range and its own reconciliation scope without adding an HTML wrapper; static siblings and other regions remain untouched.
+Use `bindContent` when a flow renders sibling content that should update independently of other content in the same container. It gives the binding a comment-bounded DOM range and its own reconciliation scope without adding an HTML wrapper; static siblings and other regions remain untouched.
 
 `bindItems` renders a `Flow<Collection<T>>` into a managed region. It reuses item containers by unique key, updates and reorders retained rows, and disposes rows whose keys disappear. Install a collection binding once on a container, outside a render block that may run repeatedly; re-installing it is rejected. Its item render block can be rerun for retained items, so use the reconciled APIs there for handlers and value bindings.
+
+## Two-way value bindings
+
+Editable controls implement `ValueContainer`, which provides two-way bindings between a `Flow` of state and the DOM control without manual `onEvent` wiring:
+
+- `bindValue(values, onValueChange)` on `TextInput`, `PasswordInput`, and `TextArea` (`InputContainer`) reports edits on every `input` event as the user types. On `Select`, it reports edits on `change`.
+- `bindInputValue(values, onValueChange, immediate = false)` on `TextInput` or `TextArea` reports edits only on committed `change` events instead of every keystroke.
+- `bindTypedValue(values, onValueChange)` on `TypedContainer` (`TypedSelect`, `EnumSelect`) converts between the control's string value and the typed value; unparseable intermediate input is ignored.
+- `bindChecked(values, onCheckedChange)` on `Checkbox` synchronizes its Boolean `checked` property.
+- `bindSelectedValues(values, onSelectionChange)` on `EnumSelect` synchronizes its `Set<E>` selection in multi-select mode.
+
+Incoming state updates the DOM property only when it differs from the current value, so a state echo of what the user just typed does not move the cursor. If older state arrives while an edit is still being processed by an asynchronous state holder, the control keeps the user's in-flight text; a genuine external state change (such as resetting a form or applying an AI-generated amendment) updates the DOM normally.
+
+Declare two-way bindings once on a stable control and keep the control's DOM alive instead of re-rendering the whole form on every state change:
+
+```kotlin
+data class Draft(val title: String, val description: String, val pinned: Boolean)
+
+val draftFlow = MutableStateFlow(Draft("Opening", "A rainy evening.", pinned = false))
+
+div("editor") {
+    val title = textInput(id = "title") {
+        element.setAttribute("aria-label", "Title")
+        bindValue(draftFlow) { title ->
+            draftFlow.update { draft -> draft.copy(title = title) }
+        }
+    }
+    textArea(id = "description") {
+        element.setAttribute("aria-label", "Description")
+        bindValue(draftFlow.map { it.description }.distinctUntilChanged()) { description ->
+            draftFlow.update { draft -> draft.copy(description = description) }
+        }
+    }
+    checkbox(id = "pinned") {
+        element.setAttribute("aria-label", "Pinned")
+        bindChecked(draftFlow.map { it.pinned }.distinctUntilChanged()) { pinned ->
+            draftFlow.update { draft -> draft.copy(pinned = pinned) }
+        }
+    }
+    button(id = "reset") {
+        element.setAttribute("type", "button")
+        +"Reset"
+    }.onClick {
+        draftFlow.value = Draft("Opening", "A rainy evening.", pinned = false)
+    }
+}
+```
+
+When the same control is re-declared in a managed render pass, its two-way binding refreshes the `onValueChange` callback and flow without stacking DOM listeners or collectors. For Ballast ViewModels, the [Ballast adapter](ballast/README.md) offers the same pattern through `bindTo(viewModel, value, onChange)`.
 
 ## Carousel
 

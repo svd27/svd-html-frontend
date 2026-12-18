@@ -24,7 +24,7 @@ div {
 }
 ```
 
-State bindings emit the current state by default. Pass `emitInitialState = false` to `bind`, `bindTo`, or `select` to skip the initial emission. Collection starts asynchronously for container bindings, so the initial value is the state available when collection begins.
+State bindings emit the current state by default. Pass `emitInitialState = false` to `bind`, `bindTo`, or `select` to skip the initial emission. Collection starts asynchronously for container bindings, so the initial value is the state available when collection begins. When working with plain `Flow` state instead of a Ballast ViewModel, core's two-way `bindValue` bindings provide the equivalent control synchronization (see the [core user guide](../guide.md#two-way-value-bindings)).
 
 For value controls, committed changes are sent to the ViewModel in order. The selected ViewModel state remains authoritative and updates the control when the selected value changes. Text inputs and textareas preserve uncommitted edits while state emissions arrive; after a committed input is processed, the latest state is applied. These bindings do not take ownership of the ViewModel or of a parent coroutine scope.
 

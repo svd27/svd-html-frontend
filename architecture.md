@@ -48,6 +48,8 @@ There is no heuristic for deciding whether a region is needed. A callback can st
 
 Examples and focused test scenarios for this distinction are planned in [`user-guide-plans.md`](user-guide-plans.md); update the user guide there after the API settles further.
 
+Two-way value bindings (`ValueContainer.bindValue`/`bindInputValue`, `TypedContainer.bindTypedValue`, `Checkbox.bindChecked`, and `EnumSelect.bindSelectedValues`) combine a state collector and a DOM listener under one reconciled binding role. They write to the DOM only when the state value differs from the control's current value, and track the last locally reported edit so pre-edit state echoes do not clobber in-flight typing while external state updates still apply. This lets forms keep a stable control tree instead of calling the destructive `setText("")` before rebuilding; `setText` remains a plain-text replacement that disposes the region's children and bindings.
+
 ### Nested bindings and refresh semantics
 
 A binding declared inside another binding's render block (a detail view inside a screen binding) is re-declared on every parent emission. Its role is positional (`bindingRoleForRender`), so the same declaration site always maps to the same ledger entry. On re-declaration the binding is *refreshed*: the new lambdas — which close over the parent's new state — replace the old ones, the region moves to its declaration position, and the latest value is re-rendered. The subscription itself is not restarted.
