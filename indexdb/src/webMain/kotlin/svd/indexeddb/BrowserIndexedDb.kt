@@ -4,6 +4,7 @@ package svd.indexeddb
 
 import js.array.ReadonlyArray
 import js.date.Date
+import js.numbers.JsNumbers.toKotlinInt
 import js.reflect.unsafeCast
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
@@ -167,7 +168,7 @@ private class BrowserStoreScope(
     }
 
     override suspend fun count(range: KeyRange?): Int =
-        (range?.let { store.count(requireNotNull(it.toNativeRange())) } ?: store.count()).await().toInt()
+        (range?.let { store.count(requireNotNull(it.toNativeRange())) } ?: store.count()).await().toKotlinInt()
 
     override fun index(name: String): IndexScope {
         if (!store.indexNames.contains(name)) throw IndexedDbException.NotFound("Index '$name' does not exist")
@@ -391,7 +392,7 @@ private fun IDBValidKey.toKey(): Key {
     val parsed = Json.parseToJsonElement(json)
     if (parsed is JsonArray) {
         val parts = value.unsafeCast<ReadonlyArray<JsAny?>>()
-        return Key.Compound((0 until parts.length).map { index ->
+        return Key.Compound((0 until arrayLength(parts)).map { index ->
             requireNotNull(parts[index]).unsafeCast<IDBValidKey>().toKey()
         })
     }
@@ -429,3 +430,6 @@ private external object JSON {
 private external object BrowserArray {
     fun of(vararg values: JsAny?): JsAny
 }
+
+@JsFun("(array) => array.length")
+private external fun arrayLength(array: JsAny): Int

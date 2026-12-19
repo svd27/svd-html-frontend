@@ -1,5 +1,7 @@
 # SVD HTML
 
+[![CI](https://github.com/svd27/svd-html-frontend/actions/workflows/ci.yml/badge.svg)](https://github.com/svd27/svd-html-frontend/actions/workflows/ci.yml)
+
 SVD HTML is a standalone Kotlin Multiplatform library for building browser interfaces with managed, typed HTML containers. Its APIs stay close to standard HTML, and its optional integrations keep the core independent of any state-management library or icon set.
 
 The library has its own Gradle settings, dependency catalog, properties, and wrapper, so it can be built independently of the sample parent project.
