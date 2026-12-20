@@ -4,6 +4,7 @@ package demo
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import svd.ui.html.Application
+import svd.ui.html.CompletionSpan
 import svd.ui.html.SortDirection
 import svd.ui.html.SortKey
 import svd.ui.html.containers.*
@@ -17,11 +18,29 @@ private enum class PreviewAccent(val label: String) {
 
 private data class ShowcasePerson(val id: Int, val name: String, val role: String)
 
+private data class ProduceSuggestion(
+    val name: String,
+    val category: String,
+    val keywords: List<String> = emptyList(),
+)
+
 private val showcasePeople = listOf(
     ShowcasePerson(1, "Ada Lovelace", "Engineer"),
     ShowcasePerson(2, "Grace Hopper", "Admiral"),
     ShowcasePerson(3, "Katherine Johnson", "Mathematician"),
     ShowcasePerson(4, "Mary Jackson", "Engineer"),
+)
+
+private val produceSuggestions = listOf(
+    ProduceSuggestion("Apple", "Fruit"),
+    ProduceSuggestion("Avocado", "Fruit"),
+    ProduceSuggestion("Banana", "Fruit"),
+    ProduceSuggestion("Blueberry", "Fruit", listOf("berries")),
+    ProduceSuggestion("Broccoli", "Vegetable"),
+    ProduceSuggestion("Carrot", "Vegetable"),
+    ProduceSuggestion("Eggplant", "Vegetable", listOf("aubergine")),
+    ProduceSuggestion("Spinach", "Vegetable"),
+    ProduceSuggestion("Zucchini", "Vegetable", listOf("courgette")),
 )
 
 fun main() {
@@ -128,6 +147,104 @@ fun main() {
                             """.trimIndent(),
                         )
                     }
+                }
+            }
+
+            section("section-block completion-block") {
+                div("section-heading") {
+                    div {
+                        span("eyebrow") { +"TYPE-AHEAD COMPLETION" }
+                        h2 { +"Add produce as you write." }
+                    }
+                    p { +"Type `[` in the note to find a fruit or vegetable, then choose a suggestion." }
+                }
+
+                article("completion-example") {
+                    span("card-index") { +"04 / ACCESSIBLE COMPLETION" }
+                    h3 { +"A little help with your grocery list" }
+                    p("completion-instructions") {
+                        +"Use the arrow keys and Enter, Tab, or click to insert a bracketed produce name."
+                    }
+
+                    val produceNote = MutableStateFlow("")
+                    val produceInput = textArea("produce-input") {
+                        element.setAttribute("aria-label", "Grocery list note")
+                        element.setAttribute("placeholder", "For example: Pick up [")
+                        element.setAttribute("rows", "4")
+                        bindValue(produceNote) { produceNote.value = it }
+                    }
+
+                    completionPopup(
+                        id = "produce-completion",
+                        input = produceInput,
+                        activeSpan = { text, selectionStart, selectionEnd ->
+                            if (selectionStart != selectionEnd) {
+                                null
+                            } else {
+                                val triggerStart = text.lastIndexOf('[', selectionEnd - 1)
+                                val lastClosingBracket = text.lastIndexOf(']', selectionEnd - 1)
+                                if (triggerStart > lastClosingBracket) {
+                                    CompletionSpan(
+                                        start = triggerStart,
+                                        endExclusive = selectionEnd,
+                                        query = text.substring(triggerStart + 1, selectionEnd),
+                                    )
+                                } else {
+                                    null
+                                }
+                            }
+                        },
+                        items = { produceSuggestions },
+                        keyOf = ProduceSuggestion::name,
+                        labelOf = ProduceSuggestion::name,
+                        groupOf = ProduceSuggestion::category,
+                        keywordsOf = ProduceSuggestion::keywords,
+                        onSelect = { produce, span ->
+                            val insertion = "[${produce.name}]"
+                            val updatedNote = produceInput.value.replaceRange(
+                                span.start,
+                                span.endExclusive,
+                                insertion,
+                            )
+                            produceInput.value = updatedNote
+                            produceNote.value = updatedNote
+                            val caret = span.start + insertion.length
+                            produceInput.element.setSelectionRange(caret, caret)
+                        },
+                    )
+
+                    codeExample(
+                        """
+                        val note = MutableStateFlow("")
+                        val input = textArea("produce-input") {
+                            bindValue(note) { note.value = it }
+                        }
+                        completionPopup(
+                            id = "produce-completion",
+                            input = input,
+                            activeSpan = { text, selectionStart, selectionEnd ->
+                                val open = text.lastIndexOf('[', selectionEnd - 1)
+                                val close = text.lastIndexOf(']', selectionEnd - 1)
+                                if (selectionStart == selectionEnd && open > close) {
+                                    CompletionSpan(open, selectionEnd, text.substring(open + 1, selectionEnd))
+                                } else {
+                                    null
+                                }
+                            },
+                            items = { produceSuggestions },
+                            keyOf = ProduceSuggestion::name,
+                            labelOf = ProduceSuggestion::name,
+                            groupOf = ProduceSuggestion::category,
+                            keywordsOf = ProduceSuggestion::keywords,
+                            onSelect = { produce, span ->
+                                val insertion = "[${'$'}{produce.name}]"
+                                val updated = input.value.replaceRange(span.start, span.endExclusive, insertion)
+                                input.value = updated
+                                note.value = updated
+                            },
+                        )
+                        """.trimIndent(),
+                    )
                 }
             }
 

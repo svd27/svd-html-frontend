@@ -6,7 +6,7 @@ The core module targets JVM, JS, and Wasm; `svd-html-components` targets JS and 
 
 ## Module and API classification
 
-Use `svd-html-core` for the HTML DSL, container lifecycle and bindings, semantic/native HTML elements, typed HTML extensions such as `Select` and `EnumSelect`, and `AppLayout`. Use the optional `svd-html-components` dependency for `Carousel`, `Navigation`, `RichTable`, `BorderLayout`, `StackLayout`, `DeckLayout`, and `TabPanel`. Existing Kotlin packages are unchanged; add the components dependency to the JS/Wasm source set when using those APIs. Component stylesheets remain separate resources and must be linked by the host page.
+Use `svd-html-core` for the HTML DSL, container lifecycle and bindings, semantic/native HTML elements, typed HTML extensions such as `Select` and `EnumSelect`, pure completion narrowing, the JS/Wasm `completionPopup` for `Input` and `TextArea`, and `AppLayout`. Use the optional `svd-html-components` dependency for `Carousel`, `Navigation`, `RichTable`, `BorderLayout`, `StackLayout`, `DeckLayout`, and `TabPanel`. Existing Kotlin packages are unchanged; add the components dependency to the JS/Wasm source set when using those APIs. Component stylesheets remain separate resources and must be linked by the host page.
 
 Use `tooltip(text)` on a container to set its browser-native `title` tooltip. Pass `null` or a blank string to remove it; the tooltip presentation is controlled by the browser.
 
@@ -315,6 +315,61 @@ editor.hide()
 ```
 
 Use a regular button's click handler or a native `popovertarget` attribute to connect a trigger. The popover remains non-modal, so the surrounding page is not made inert; focus management and positioning are the host application's responsibility.
+
+### Type-ahead completion
+
+`narrowCompletionItems` and `moveCompletionActiveIndex` are pure `commonMain` APIs, so candidate matching and keyboard movement can be used and tested on JVM, JS, and Wasm. Matching is case-insensitive and ranks prefix, word-start, substring, then fuzzy-subsequence matches; equal-ranked candidates preserve input order. Candidates have caller-defined unique keys and labels, with optional groups and keywords, and `maxResults` bounds the total visible items.
+
+For browser inputs, `completionPopup` attaches a managed native popover to an existing `Input` or `TextArea`. The caller decides when a trigger is active and which part of the text it spans; the popup supplies that query to the item provider and passes the selected item and span to `onSelect`. It does not write the control value or replace its existing value binding:
+
+```kotlin
+data class CommandChoice(
+    val name: String,
+    val description: String,
+    val group: String,
+    val keywords: List<String>,
+)
+
+val commands = listOf(
+    CommandChoice("help", "Show help", "General", listOf("usage", "guide")),
+    CommandChoice("retry", "Retry the last response", "Conversation", listOf("again")),
+)
+val draft = MutableStateFlow("")
+val commandInput = root.textInput("command-input") {
+    bindValue(draft) { draft.value = it }
+}
+
+root.completionPopup(
+    id = "command-completion",
+    input = commandInput,
+    activeSpan = { text, selectionStart, selectionEnd ->
+        val beforeCaret = text.substring(0, selectionEnd)
+        val triggerStart = beforeCaret.lastIndexOf('/')
+        if (selectionStart == selectionEnd && triggerStart >= 0 &&
+            beforeCaret.substring(triggerStart).none { it.isWhitespace() }
+        ) {
+            CompletionSpan(triggerStart, selectionEnd, beforeCaret.substring(triggerStart + 1))
+        } else {
+            null
+        }
+    },
+    items = { commands },
+    keyOf = CommandChoice::name,
+    labelOf = CommandChoice::name,
+    groupOf = CommandChoice::group,
+    keywordsOf = CommandChoice::keywords,
+    onSelect = { command, span ->
+        val insertion = "/${command.name}"
+        val updatedDraft = commandInput.value.replaceRange(span.start, span.endExclusive, insertion)
+        commandInput.value = updatedDraft
+        draft.value = updatedDraft
+        val caret = span.start + insertion.length
+        commandInput.element.setSelectionRange(caret, caret)
+    },
+)
+```
+
+The `activeSpan` callback receives the full value and current selection bounds; return `null` when completion is inactive. `CompletionSpan` uses a half-open range and carries the query passed to `items`. Redeclaring the popup with the same managed key updates its providers and callbacks while retaining the popup; keep that key attached to the same input element. The popup listens for input, caret, and composition changes; arrows change the active option, Enter/Tab accept it, and Escape dismisses it without bubbling to a parent dialog. Typing more in the same dismissed span does not reopen it until the callback reports that the span ended. Pointer and touch selection keep focus and caret in the input. The listbox is in the browser's popover top layer, with live result counts, 44px option rows, safe-area padding, and visual-viewport-constrained placement that prefers the space above the control. Call `refresh()` on the returned `CompletionPopup` when the external candidate source changes without an input or caret event.
 
 Core forms are independent of Ballast and transport. Register controls with a stable field key, an error container, and an optional validator; validators receive the current field value and all registered values:
 

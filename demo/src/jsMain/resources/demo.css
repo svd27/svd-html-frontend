@@ -21,7 +21,8 @@ body {
 }
 
 button,
-select {
+select,
+textarea {
     font: inherit;
 }
 
@@ -176,6 +177,41 @@ p {
 .example-grid article {
     min-width: 0;
     padding: 1.35rem;
+}
+
+.completion-example {
+    max-width: 48rem;
+    padding: 1.35rem;
+    border: 1px solid #ffffff17;
+    border-radius: 1rem;
+    background: linear-gradient(145deg, #1d2230, #181c27);
+}
+
+.completion-instructions {
+    margin-bottom: 0.75rem;
+}
+
+#produce-input {
+    display: block;
+    width: 100%;
+    min-height: 7rem;
+    margin-bottom: 1rem;
+    padding: 0.8rem;
+    border: 1px solid #a895ff66;
+    border-radius: 0.65rem;
+    background: #10131c;
+    color: #f0f2f7;
+    line-height: 1.5;
+    resize: vertical;
+}
+
+#produce-input:focus-visible {
+    outline: 2px solid #b6a8ff;
+    outline-offset: 2px;
+}
+
+.completion-example .component-example {
+    margin-bottom: 0;
 }
 
 .card-index {

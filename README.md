@@ -12,13 +12,13 @@ The library has its own Gradle settings, dependency catalog, properties, and wra
 
 | Module | Role | Guide |
 | --- | --- | --- |
-| `svd-html-core` | The state-management-independent HTML DSL, container lifecycle and rendering, browser events and Flow bindings, semantic/native element wrappers, typed HTML extensions, and `AppLayout`. The module targets JVM, JS, and Wasm; browser APIs are for JS/Wasm. | [Core module overview](core/README.md) |
+| `svd-html-core` | The state-management-independent HTML DSL, container lifecycle and rendering, browser events and Flow bindings, semantic/native element wrappers, typed HTML extensions, pure completion narrowing, a managed JS/Wasm completion popup for `Input` and `TextArea`, and `AppLayout`. The module targets JVM, JS, and Wasm; browser APIs are for JS/Wasm. | [Core module overview](core/README.md) |
 | `svd-html-components` | Optional browser UI components and layouts: `Carousel`, `Navigation`, `RichTable`, `BorderLayout`, `StackLayout`, `DeckLayout`, and `TabPanel`. It depends on core and targets JS/Wasm. | [Components module overview](components/README.md) |
 | `svd-html-ballast` | Optional adapter for Copperleaf Ballast ViewModels. It provides state, input, and component navigation bindings, and re-exports core plus browser components for convenient integration. | [Ballast guide](ballast/README.md) |
 | `svd-html-lucide` | Optional Lucide icon definitions and a managed inline-SVG helper for JS/Wasm applications. It depends on core and needs no startup initialization. | [Lucide guide](lucide/README.md) |
 | `svd-indexeddb` | Standalone browser IndexedDB wrapper for JS/WasmJs, with schema migrations, transactions, indexes, key ranges, and cursor flows. It has no dependency on core. | [IndexedDB guide](indexdb/README.md) |
 
-Use `svd-html-core` for the HTML DSL, typed controls such as `EnumSelect`, and `AppLayout`. Add `svd-html-components` for the reusable browser components and layouts; add `svd-html-ballast` only if the application uses Ballast, `svd-html-lucide` only if it wants the bundled icons, and `svd-indexeddb` only if it needs browser storage. No module-level runtime initialization is required.
+Use `svd-html-core` for the HTML DSL, typed controls such as `EnumSelect`, platform-independent completion narrowing, the browser completion popup, and `AppLayout`. Add `svd-html-components` for the reusable browser components and layouts; add `svd-html-ballast` only if the application uses Ballast, `svd-html-lucide` only if it wants the bundled icons, and `svd-indexeddb` only if it needs browser storage. No module-level runtime initialization is required.
 
 ## Documentation
 
