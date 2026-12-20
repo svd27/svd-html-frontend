@@ -12,6 +12,7 @@ import svd.ui.html.Tag
 import web.html.HTMLDivElement
 import web.html.HTMLTableCellElement
 import web.keyboard.KeyboardEvent
+import kotlin.reflect.KClass
 import kotlin.reflect.KProperty1
 
 data class RichTablePageRequest(
@@ -233,7 +234,7 @@ fun <T> richTableColumn(
 
 class RichTable<T, ID : Any>(
     config: RichTableConfig<T, ID>,
-) : Container<HTMLDivElement>(Tag.Div, config.id) {
+) : CustomComponent<HTMLDivElement>(Tag.Div, config.id) {
     private val idOf = config.idOf
     private val columns = config.columns
     private val dataProvider = config.dataProvider
@@ -260,7 +261,7 @@ class RichTable<T, ID : Any>(
     private var selectedRowId: ID? = null
     private var selectedItemValue: T? = null
 
-    val table: Table = add(Table()) {}
+    val table: Table = managedComponent(Table::class, ::Table)
     private val bodySection: TableBody
     private val previousLink: A
     private val nextLink: A
@@ -333,12 +334,14 @@ class RichTable<T, ID : Any>(
                             }
                         }
                     }
-                    sortControl.addEventListener(clickEventType) { sortBy(sortKey) }
-                    sortControl.addEventListener(keyDownEventType) { event ->
-                        val key = event.unsafeCast<KeyboardEvent>().key
-                        if (key == "Enter" || key == " ") {
-                            event.preventDefault()
-                            sortBy(sortKey)
+                    sortControl.onEvent {
+                        click { sortBy(sortKey) }
+                        keyDown { event ->
+                            val key = event.unsafeCast<KeyboardEvent>().key
+                            if (key == "Enter" || key == " ") {
+                                event.preventDefault()
+                                sortBy(sortKey)
+                            }
                         }
                     }
                     sortControlsByKey[column.key] = sortControl
@@ -347,7 +350,7 @@ class RichTable<T, ID : Any>(
             }
         }
 
-        val pagination = add(Container(Tag.Nav, "")) {}
+        val pagination = tag(Tag.Nav)
         pagination.element.setAttribute("aria-label", "Table pagination")
         previousLink = pagination.a {
             href = "#"
@@ -362,7 +365,7 @@ class RichTable<T, ID : Any>(
             }
             span { element.textContent = "Previous" }
         }
-        previousLink.addEventListener(clickEventType) { event ->
+        previousLink.onClick { event ->
             event.preventDefault()
             previousPage()
         }
@@ -382,7 +385,7 @@ class RichTable<T, ID : Any>(
             }
             span { element.textContent = "Next" }
         }
-        nextLink.addEventListener(clickEventType) { event ->
+        nextLink.onClick { event ->
             event.preventDefault()
             nextPage()
         }
@@ -395,12 +398,14 @@ class RichTable<T, ID : Any>(
                 element.setAttribute("step", "1")
                 element.setAttribute("aria-label", "Rows per page")
                 value = pageSizeValue.toString()
-                addEventListener(changeEventType) {
-                    val requestedSize = value.toIntOrNull()
-                    if (requestedSize == null || requestedSize <= 0) {
-                        value = pageSizeValue.toString()
-                    } else {
-                        this@RichTable.setPageSize(requestedSize)
+                onEvent {
+                    change {
+                        val requestedSize = value.toIntOrNull()
+                        if (requestedSize == null || requestedSize <= 0) {
+                            value = pageSizeValue.toString()
+                        } else {
+                            this@RichTable.setPageSize(requestedSize)
+                        }
                     }
                 }
             }
@@ -548,7 +553,7 @@ class RichTable<T, ID : Any>(
         render()
         val request = currentPageRequest()
         val requestId = ++pageRequestId
-        launchEventHandler { fetchPage(request, requestId) }
+        launchComponentEventHandler { fetchPage(request, requestId) }
     }
 
     private suspend fun reloadCurrentPage() {
@@ -636,12 +641,14 @@ class RichTable<T, ID : Any>(
                         element.setAttribute("role", "button")
                         element.setAttribute("tabindex", "0")
                         element.setAttribute("aria-pressed", (id == selectedRowId).toString())
-                        addEventListener(clickEventType) { selectRow(id, item) }
-                        addEventListener(keyDownEventType) { event ->
-                            val key = event.unsafeCast<KeyboardEvent>().key
-                            if (key == "Enter" || key == " ") {
-                                event.preventDefault()
-                                selectRow(id, item)
+                        onEvent {
+                            click { selectRow(id, item) }
+                            keyDown { event ->
+                                val key = event.unsafeCast<KeyboardEvent>().key
+                                if (key == "Enter" || key == " ") {
+                                    event.preventDefault()
+                                    selectRow(id, item)
+                                }
                             }
                         }
                         selectableControlsById[id] = this
@@ -703,7 +710,7 @@ class RichTable<T, ID : Any>(
 
     private fun submitEdit(id: ID, updated: T) {
         require(idOf(updated) == id) { "Editing a rich table row cannot change its ID" }
-        launchEventHandler {
+        launchComponentEventHandler {
             pageRequestId++
             try {
                 onEdit(updated)
@@ -776,7 +783,16 @@ private const val longPressDurationMillis = 500L
 fun <E : web.html.HTMLElement, T, ID : Any> Container<E>.richTable(
     config: RichTableConfig<T, ID>,
     init: RichTable<T, ID>.() -> Unit = {},
-): RichTable<T, ID> = add(RichTable(config), init)
+): RichTable<T, ID> {
+    @Suppress("UNCHECKED_CAST")
+    val componentType = RichTable::class as KClass<out RichTable<T, ID>>
+    val create: () -> RichTable<T, ID> = { RichTable(config) }
+    return if (config.id.isBlank()) {
+        managedComponent<RichTable<T, ID>>(componentType, create, init)
+    } else {
+        managedComponent<RichTable<T, ID>>(config.id, componentType, create, init)
+    }
+}
 
 fun <E : web.html.HTMLElement, T, ID : Any> Container<E>.richTable(
     caption: String,

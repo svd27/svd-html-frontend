@@ -1,6 +1,6 @@
 # svd-html-ballast
 
-`svd-html-ballast` is an optional adapter between SVD HTML containers and Copperleaf Ballast ViewModels. It re-exports `svd-html-core` and Ballast Core/ViewModel dependencies for convenient integration. Use it when the application uses Ballast; the core module remains usable without it.
+`svd-html-ballast` is an optional adapter between SVD HTML containers and Copperleaf Ballast ViewModels. It re-exports `svd-html-core` and Ballast Core/ViewModel dependencies, and exposes `svd-html-components` to browser targets for its navigation and rich-table bindings. Use it when the application uses Ballast; core remains usable without it.
 
 The module has JVM, JS, and Wasm targets. Its ViewModel/container integration is intended for browser applications on JS and Wasm. Ballast bindings do not own or cancel the ViewModel: they observe its state while the bound container exists, and their collectors are canceled when the container is disposed.
 
@@ -75,7 +75,7 @@ Every DOM input change is sent to the ViewModel. A non-null value from `valueFro
 
 ## Bind navigation
 
-Core's `Navigation` component works without a state manager. This module adds `Navigation.bindTo` to synchronize its selected link with a ViewModel selector and convert navigation to a ViewModel input:
+The `Navigation` component from `svd-html-components` works without a state manager. This module adds `Navigation.bindTo` to synchronize its selected link with a ViewModel selector and convert navigation to a ViewModel input:
 
 ```kotlin
 val nav = navigation(
@@ -91,7 +91,7 @@ nav.bindTo(
 )
 ```
 
-The adapter prevents the link's default navigation and updates selection from ViewModel state. For ordinary links that should follow their `href`, use core navigation directly without this adapter. See the [core user guide](../guide.md#navigation) for the rest of the navigation API and component lifecycle.
+The adapter prevents the link's default navigation and updates selection from ViewModel state. For ordinary links that should follow their `href`, use `Navigation` directly without this adapter. See the [user guide](../guide.md#navigation) for the navigation API and component lifecycle.
 
 ## Bind rich table selection
 

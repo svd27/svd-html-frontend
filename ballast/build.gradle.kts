@@ -27,6 +27,9 @@ kotlin {
 
         val webMain = create("webMain") {
             dependsOn(getByName("commonMain"))
+            dependencies {
+                api(project(":svd-html-components"))
+            }
         }
 
         getByName("jsMain") {

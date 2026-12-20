@@ -49,7 +49,8 @@ class RichTableTest : FunSpec({
         runTest {
             val people = listOf(Person(1, "Ada", 36), Person(2, "Grace", 85))
             val selections = mutableListOf<Int?>()
-            val table = Div().richTable(
+            val host = ComponentTestHost(this)
+            val table = RichTable(
                 caption = "People",
                 idOf = Person::id,
                 columns = listOf(
@@ -62,7 +63,7 @@ class RichTableTest : FunSpec({
                 },
                 onSelectionChange = { selections += it?.id },
             )
-            table.provideCoroutineScope(this)
+            host.addChild("table", table)
             table.refresh()
             runCurrent()
 
@@ -85,7 +86,7 @@ class RichTableTest : FunSpec({
             firstRow.getAttribute("aria-selected") shouldBe "false"
             selections shouldContainExactly listOf(1, null)
 
-            table.dispose()
+            host.removeChild("table")
         }
     }
 
@@ -93,7 +94,8 @@ class RichTableTest : FunSpec({
         runTest {
             val people = listOf(Person(1, "Ada", 36), Person(2, "Grace", 85))
             val selections = mutableListOf<Int?>()
-            val table = Div().richTable(
+            val host = ComponentTestHost(this)
+            val table = RichTable(
                 caption = "People",
                 idOf = Person::id,
                 columns = listOf(
@@ -106,7 +108,7 @@ class RichTableTest : FunSpec({
                 },
                 onSelectionChange = { selections += it?.id },
             )
-            table.provideCoroutineScope(this)
+            host.addChild("table", table)
             table.refresh()
             runCurrent()
 
@@ -130,7 +132,7 @@ class RichTableTest : FunSpec({
             table.table.element.querySelector("tbody tr[data-row-id='2']")!!
                 .getAttribute("aria-selected") shouldBe "false"
 
-            table.dispose()
+            host.removeChild("table")
         }
     }
 
@@ -166,12 +168,12 @@ class RichTableTest : FunSpec({
 
         checkbox.checked = false
         checkbox.element.checked shouldBe false
-        checkbox.dispose()
     }
 
     test("sort icon renderer receives the current sortable-header direction") {
         runTest {
-            val table = Div().richTable(
+            val host = ComponentTestHost(this)
+            val table = RichTable(
                 RichTableConfig.Builder<Person, Int>().apply {
                     caption = "People"
                     idOf = Person::id
@@ -189,7 +191,7 @@ class RichTableTest : FunSpec({
                     }
                 }.build(),
             )
-            table.provideCoroutineScope(this)
+            host.addChild("table", table)
 
             fun indicatorText() = table.element.querySelector("[data-sort-indicator-for=\"name\"]")?.textContent
 
@@ -201,14 +203,15 @@ class RichTableTest : FunSpec({
             runCurrent()
             indicatorText() shouldBe "descending"
 
-            table.dispose()
+            host.removeChild("table")
         }
     }
 
     test("uses accessible span sorting and link pagination with page icons and a page-size input") {
         runTest {
             val requests = mutableListOf<RichTablePageRequest>()
-            val table = Div().richTable(
+            val host = ComponentTestHost(this)
+            val table = RichTable(
                 RichTableConfig.Builder<Person, Int>().apply {
                     caption = "People"
                     idOf = Person::id
@@ -229,7 +232,7 @@ class RichTableTest : FunSpec({
                     pageIconRenderer = { control -> element.textContent = control.name.lowercase() }
                 }.build(),
             )
-            table.provideCoroutineScope(this)
+            host.addChild("table", table)
             table.refresh()
             runCurrent()
 
@@ -284,7 +287,7 @@ class RichTableTest : FunSpec({
             pageSizeInput.value shouldBe "5"
             requests.last().pageSize shouldBe 5
 
-            table.dispose()
+            host.removeChild("table")
         }
     }
 
@@ -311,8 +314,9 @@ class RichTableTest : FunSpec({
                     )
                 }
             }
+            val host = ComponentTestHost(this)
             val table = peopleTable(provider)
-            table.provideCoroutineScope(this)
+            host.addChild("table", table)
 
             table.refresh()
             runCurrent()
@@ -351,7 +355,7 @@ class RichTableTest : FunSpec({
             table.currentSortDirection shouldBe SortDirection.DESCENDING
             requests.last().sortDirection shouldBe SortDirection.DESCENDING
             table.currentPage shouldBe 1
-            table.dispose()
+            host.removeChild("table")
         }
     }
 
@@ -359,6 +363,7 @@ class RichTableTest : FunSpec({
         runTest {
             val operations = mutableListOf<String>()
             var storedPerson = Person(1, "Ada", 36)
+            val host = ComponentTestHost(this)
             val table = RichTable(
                 caption = "People",
                 idOf = Person::id,
@@ -379,7 +384,7 @@ class RichTableTest : FunSpec({
                     storedPerson = updated
                 },
             )
-            table.provideCoroutineScope(this)
+            host.addChild("table", table)
             table.refresh()
             runCurrent()
             withContext(Dispatchers.Main) { delay(1) }
@@ -407,7 +412,7 @@ class RichTableTest : FunSpec({
             operations shouldContainExactly listOf("get", "update", "get")
             table.element.innerHTML.toString() shouldContain "Ada Lovelace"
             table.totalItems shouldBe 1
-            table.dispose()
+            host.removeChild("table")
         }
     }
 
@@ -419,6 +424,7 @@ class RichTableTest : FunSpec({
             )
             val pageRequests = mutableListOf<RichTablePageRequest>()
             val updatedIds = mutableListOf<Int>()
+            val host = ComponentTestHost(this)
             val table = RichTable(
                 caption = "People",
                 idOf = Person::id,
@@ -434,7 +440,7 @@ class RichTableTest : FunSpec({
                     storedPeople[updated.id] = updated
                 },
             )
-            table.provideCoroutineScope(this)
+            host.addChild("table", table)
 
             table.refresh()
             runCurrent()
@@ -448,13 +454,14 @@ class RichTableTest : FunSpec({
             pageRequests.map(RichTablePageRequest::pageIndex) shouldContainExactly listOf(0, 1)
             table.table.element.querySelector("tbody [data-row-id='2']")?.textContent shouldBe "Grace Hopper"
 
-            table.dispose()
+            host.removeChild("table")
         }
     }
 
     test("custom renderers and editors are available after a long press") {
         runTest {
             var storedPerson = Person(1, "Ada", 36)
+            val host = ComponentTestHost(this)
             val table = RichTable(
                 caption = "People",
                 idOf = Person::id,
@@ -478,7 +485,7 @@ class RichTableTest : FunSpec({
                 pageSize = 2,
                 onEdit = { storedPerson = it },
             )
-            table.provideCoroutineScope(this)
+            host.addChild("table", table)
             table.refresh()
             runCurrent()
             withContext(Dispatchers.Main) { delay(1) }
@@ -518,13 +525,14 @@ class RichTableTest : FunSpec({
             nameCell.querySelector("[data-rich-table-view=\"editor\"]")
                 ?.unsafeCast<HTMLElement>()?.hasAttribute("hidden") shouldBe false
 
-            table.dispose()
+            host.removeChild("table")
         }
     }
 
     test("rejects invalid page requests and reports duplicate IDs returned by the provider") {
         runTest {
             val errors = mutableListOf<Exception>()
+            val host = ComponentTestHost(this)
             val table = peopleTable(
                 provider = RichTableDataProvider {
                     RichTablePage(
@@ -537,7 +545,7 @@ class RichTableTest : FunSpec({
                 },
                 onError = errors::add,
             )
-            table.provideCoroutineScope(this)
+            host.addChild("table", table)
 
             shouldThrow<IllegalArgumentException> { RichTablePageRequest(-1, 2, null, SortDirection.ASCENDING) }
             shouldThrow<IllegalArgumentException> { table.setPage(2) }
@@ -545,7 +553,7 @@ class RichTableTest : FunSpec({
             runCurrent()
             errors.single().message shouldBe "Rich table row IDs must have unique data-row-id values"
             table.totalItems shouldBe 0
-            table.dispose()
+            host.removeChild("table")
         }
     }
 })
@@ -553,7 +561,7 @@ class RichTableTest : FunSpec({
 private fun peopleTable(
     provider: RichTableDataProvider<Person>,
     onError: (Exception) -> Unit = {},
-): RichTable<Person, Int> = Div().richTable(
+): RichTable<Person, Int> = RichTable(
     RichTableConfig.Builder<Person, Int>().apply {
         caption = "People"
         idOf = Person::id

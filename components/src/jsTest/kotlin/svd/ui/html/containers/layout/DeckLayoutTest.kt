@@ -5,13 +5,18 @@ package svd.ui.html.containers.layout
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import kotlin.js.unsafeCast
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import svd.ui.html.containers.ComponentTestHost
 import svd.ui.html.containers.Div
 import web.dom.document
 import web.events.Event
 
 class DeckLayoutTest : FunSpec({
     test("DeckLayout keeps keyed views and only displays the selected one") {
+        val host = ComponentTestHost(CoroutineScope(currentCoroutineContext()))
         val deck = DeckLayout()
+        host.addChild("deck", deck)
         val summary = Div().apply { +"Summary" }
         val details = Div().apply { +"Details" }
 
@@ -26,20 +31,22 @@ class DeckLayoutTest : FunSpec({
         summary.element.hasAttribute("hidden") shouldBe true
         details.element.hasAttribute("hidden") shouldBe false
         summary.element.parentNode shouldBe deck.element.querySelector(".decklayout-panels")
-        summary.isDisposed shouldBe false
+        summary.element.parentNode shouldBe deck.element.querySelector(".decklayout-panels")
         deck.selectView("missing") shouldBe false
         deck.removeView("details") shouldBe true
         deck.selectedViewId shouldBe "summary"
-        details.isDisposed shouldBe true
+        details.element.parentNode shouldBe null
         deck.removeView("summary") shouldBe true
         deck.selectedViewId shouldBe null
-        summary.isDisposed shouldBe true
-        deck.dispose()
+        summary.element.parentNode shouldBe null
+        host.removeChild("deck")
     }
 
     test("TabPanel synchronizes accessible tabs and views for pointer and keyboard activation") {
+        val testHost = ComponentTestHost(CoroutineScope(currentCoroutineContext()))
         val host = Div()
-        document.body.appendChild(host.element)
+        testHost.addChild("page", host)
+        document.body.appendChild(testHost.element)
         val tabs = host.tabPanel("settings", ariaLabel = "Settings")
         val profile = Div().apply { +"Profile settings" }
         val security = Div().apply { +"Security settings" }
@@ -90,9 +97,9 @@ class DeckLayoutTest : FunSpec({
         profile.element.parentNode shouldBe tabs.element.querySelector(".decklayout-panels")
         tabs.removeTab("security") shouldBe true
         tabs.selectedViewId shouldBe "profile"
-        security.isDisposed shouldBe true
+        security.element.parentNode shouldBe null
 
-        host.dispose()
-        document.body.removeChild(host.element)
+        testHost.removeChild("page")
+        document.body.removeChild(testHost.element)
     }
 })
