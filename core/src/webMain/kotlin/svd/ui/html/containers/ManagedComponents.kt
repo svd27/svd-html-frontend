@@ -20,6 +20,16 @@ fun <C : Container<*>> Container<*>.managedComponent(
 ): C = addManagedComponent(id, componentType, create, init = {}, renderOnReuse = false)
 
 /**
+ * Creates or reuses a custom [Container] at this position in the managed render pass, without a stable key.
+ * Prefer the keyed overload when the component can be conditionally rendered, reordered, or otherwise needs
+ * identity independent of its position.
+ */
+fun <C : Container<*>> Container<*>.managedComponent(
+    componentType: KClass<out C>,
+    create: () -> C,
+): C = addManagedComponent("", componentType, create, init = {}, renderOnReuse = false, keyRequired = false)
+
+/**
  * Creates or reuses a custom [Container] as a child owned by this container, rerendering its managed content
  * with [init] on each declaration. The factory is called only when no child with this key and type exists, and
  * must return a fresh, detached instance of [componentType].
@@ -33,14 +43,25 @@ fun <C : Container<*>> Container<*>.managedComponent(
     init: C.() -> Unit,
 ): C = addManagedComponent(id, componentType, create, init, renderOnReuse = true)
 
+/**
+ * Creates or reuses an unkeyed custom [Container], rerendering its managed content with [init] on each declaration.
+ * Use this overload when the component's identity is tied to its position in the render pass.
+ */
+fun <C : Container<*>> Container<*>.managedComponent(
+    componentType: KClass<out C>,
+    create: () -> C,
+    init: C.() -> Unit,
+): C = addManagedComponent("", componentType, create, init, renderOnReuse = true, keyRequired = false)
+
 private fun <C : Container<*>> Container<*>.addManagedComponent(
     id: String,
     componentType: KClass<out C>,
     create: () -> C,
     init: C.() -> Unit,
     renderOnReuse: Boolean,
+    keyRequired: Boolean = true,
 ): C {
-    require(id.isNotBlank()) { "Managed component IDs must not be blank" }
+    if (keyRequired) require(id.isNotBlank()) { "Managed component IDs must not be blank" }
 
     return add(
         id = id,

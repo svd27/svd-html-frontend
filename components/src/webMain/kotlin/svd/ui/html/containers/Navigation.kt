@@ -1,9 +1,10 @@
+@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
+
 package svd.ui.html.containers
 
+import kotlin.reflect.KClass
 import svd.ui.html.Tag
 import web.events.Event
-import web.events.addEventListener
-import web.events.removeEventListener
 import web.html.HTMLElement
 import web.keyboard.KeyboardEvent
 
@@ -38,7 +39,7 @@ class Navigation<Key : Any> internal constructor(
     private val expandable: Boolean,
     initiallyExpanded: Boolean,
     private val expansionLabel: String,
-) : Container<HTMLElement>(Tag.Nav, navigationId) {
+) : CustomComponent<HTMLElement>(Tag.Nav, navigationId) {
     private val links = mutableMapOf<Key, A>()
     private val groupExpansionStates = mutableMapOf<String, Boolean>()
     private val groupExpansionControls = mutableMapOf<String, HTMLElement>()
@@ -266,40 +267,7 @@ class Navigation<Key : Any> internal constructor(
     }
 
     private fun bindNavigationClick(link: A, key: Key) {
-        link.registerBinding(
-            role = NavigationClickBindingRole,
-            create = {
-                NavigationClickBinding(link, key) { itemKey, event -> onNavigate(itemKey, event) }
-            },
-            refresh = { binding ->
-                @Suppress("UNCHECKED_CAST")
-                (binding as NavigationClickBinding<Key>).refresh(key) { itemKey, event -> onNavigate(itemKey, event) }
-            },
-        )
-    }
-}
-
-private object NavigationClickBindingRole
-
-private class NavigationClickBinding<Key : Any>(
-    private val link: A,
-    private var key: Key,
-    handler: (Key, Event) -> Unit,
-) : BindingHandle {
-    private var handler = handler
-    private val listener: (Event) -> Unit = { event -> this.handler(key, event) }
-
-    init {
-        link.element.addEventListener(clickEventType, listener)
-    }
-
-    fun refresh(key: Key, handler: (Key, Event) -> Unit) {
-        this.key = key
-        this.handler = handler
-    }
-
-    override fun dispose() {
-        link.element.removeEventListener(clickEventType, listener)
+        link.onClick { event -> onNavigate(key, event) }
     }
 }
 
@@ -316,8 +284,19 @@ fun <T : HTMLElement, Key : Any> Container<T>.navigation(
     val navigationGroups = groups.toList()
     validateNavigation(ariaLabel, navigationGroups)
     require(!expandable || expansionLabel.isNotBlank()) { "An expandable navigation must have a non-blank expansion label" }
-    return add(Navigation(id, ariaLabel, expandable, initiallyExpanded, expansionLabel)) {
-        renderNavigation(ariaLabel, navigationGroups, selectedKey, onNavigate)
+    val create: () -> Navigation<Key> = {
+        Navigation(id, ariaLabel, expandable, initiallyExpanded, expansionLabel)
+    }
+    @Suppress("UNCHECKED_CAST")
+    val componentType = Navigation::class as KClass<out Navigation<Key>>
+    return if (id.isBlank()) {
+        managedComponent<Navigation<Key>>(componentType, create) {
+            renderNavigation(ariaLabel, navigationGroups, selectedKey, onNavigate)
+        }
+    } else {
+        managedComponent<Navigation<Key>>(id, componentType, create) {
+            renderNavigation(ariaLabel, navigationGroups, selectedKey, onNavigate)
+        }
     }
 }
 

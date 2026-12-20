@@ -9,8 +9,8 @@ import svd.ui.html.containers.Container
 import svd.ui.html.containers.CustomComponent
 import svd.ui.html.containers.CustomContainer
 import svd.ui.html.containers.addClass
-import svd.ui.html.containers.clickEventType
-import svd.ui.html.containers.keyDownEventType
+import svd.ui.html.containers.managedComponent
+import svd.ui.html.containers.onEvent
 import web.events.Event
 import web.html.HTMLDivElement
 import web.keyboard.KeyboardEvent
@@ -40,9 +40,9 @@ open class DeckLayout protected constructor(
         }
         addClass("decklayout")
         tabList = tabListLabel?.let { label ->
-            add("tabs", DeckTabList::class, { DeckTabList(label) }, {})
+            managedComponent("tabs", DeckTabList::class) { DeckTabList(label) }
         }
-        panelHost = add("panels", DeckPanelHost::class, ::DeckPanelHost, {})
+        panelHost = managedComponent("panels", DeckPanelHost::class, ::DeckPanelHost)
     }
 
     /** Adds a fresh, detached view under [id]. The first view is selected automatically. */
@@ -136,8 +136,10 @@ class TabPanel(
             button.element.setAttribute("role", "tab")
             button.element.setAttribute("aria-controls", requireNotNull(view.element.getAttribute("id")))
             button.element.textContent = label
-            button.addEventListener(clickEventType) { selectView(id) }
-            button.addEventListener(keyDownEventType) { event -> handleKeyDown(id, event) }
+            button.onEvent {
+                click { selectView(id) }
+                keyDown { event -> handleKeyDown(id, event) }
+            }
         }
         addTabControl(id, tab)
         tabIds += id
@@ -202,22 +204,18 @@ class TabPanel(
 }
 
 /** Adds a managed [DeckLayout] whose views are added through [DeckLayout.addView]. */
-fun Container<*>.deckLayout(id: String = ""): DeckLayout = add(
-    id = id,
-    containerType = DeckLayout::class,
-    create = { DeckLayout(id) },
-    renderOnReuse = false,
-    init = {},
-)
+fun Container<*>.deckLayout(id: String = ""): DeckLayout = if (id.isBlank()) {
+    managedComponent(DeckLayout::class) { DeckLayout(id) }
+} else {
+    managedComponent(id, DeckLayout::class) { DeckLayout(id) }
+}
 
 /** Adds a managed [TabPanel] with the accessible name [ariaLabel]. */
-fun Container<*>.tabPanel(id: String = "", ariaLabel: String = "Tabs"): TabPanel = add(
-    id = id,
-    containerType = TabPanel::class,
-    create = { TabPanel(id, ariaLabel) },
-    renderOnReuse = false,
-    init = {},
-)
+fun Container<*>.tabPanel(id: String = "", ariaLabel: String = "Tabs"): TabPanel = if (id.isBlank()) {
+    managedComponent(TabPanel::class) { TabPanel(id, ariaLabel) }
+} else {
+    managedComponent(id, TabPanel::class) { TabPanel(id, ariaLabel) }
+}
 
 private class DeckPanelHost : CustomContainer<HTMLDivElement>(Tag.Div) {
     init {

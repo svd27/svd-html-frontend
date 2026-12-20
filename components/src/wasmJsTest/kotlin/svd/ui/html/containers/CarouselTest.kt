@@ -9,15 +9,15 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.js.unsafeCast
 import web.dom.document
-import web.events.Event
 import web.html.HTMLElement
 
 class CarouselTest : FunSpec({
     test("renders accessible cards and compact controls that scroll the row") {
         runTest {
             val root = Div()
-            root.provideCoroutineScope(this)
-            document.body.appendChild(root.element)
+            val host = ComponentTestHost(this)
+            host.addChild("root", root)
+            document.body.appendChild(host.element)
             var carouselComponent: Carousel? = null
 
             root.render {
@@ -50,10 +50,10 @@ class CarouselTest : FunSpec({
 
             viewport.setAttribute("style", "width: 200px; overflow-x: auto;")
             cards.setAttribute("style", "width: 1000px;")
-            next.dispatchEvent(Event(clickEventType))
+            next.dispatchClick()
             runCurrent()
             viewport.unsafeCast<HTMLElement>().scrollLeft shouldBe 200.0
-            previous.dispatchEvent(Event(clickEventType))
+            previous.dispatchClick()
             runCurrent()
             viewport.unsafeCast<HTMLElement>().scrollLeft shouldBe 0.0
 
@@ -75,8 +75,8 @@ class CarouselTest : FunSpec({
             renderedCarousel.element.textContent?.contains("Updated second story") shouldBe true
             renderedCarousel.element.textContent?.contains("First story") shouldBe false
 
-            root.dispose()
-            document.body.removeChild(root.element)
+            host.removeChild("root")
+            document.body.removeChild(host.element)
         }
     }
 
@@ -86,7 +86,5 @@ class CarouselTest : FunSpec({
         shouldThrow<IllegalArgumentException> {
             root.carousel("unnamed", " ")
         }
-
-        root.dispose()
     }
 })

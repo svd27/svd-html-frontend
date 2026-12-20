@@ -6,13 +6,13 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import web.events.Event
 
 class NavigationExpansionTest : FunSpec({
     test("supports expandable navigation with click and programmatic control") {
         runTest {
             val root = Div()
-            root.provideCoroutineScope(this)
+            val host = ComponentTestHost(this)
+            host.addChild("root", root)
             val navigation = root.navigation(
                 ariaLabel = "Chat actions",
                 items = listOf(
@@ -46,21 +46,22 @@ class NavigationExpansionTest : FunSpec({
             submenu.hasAttribute("hidden") shouldBe true
 
             navigation.setExpanded(true)
-            toggle.dispatchEvent(Event(clickEventType))
+            toggle.dispatchClick()
             runCurrent()
             navigation.isExpanded shouldBe false
             toggle.getAttribute("aria-expanded") shouldBe "false"
             submenu.hasAttribute("hidden") shouldBe true
             navigation.element.querySelector(".svd-navigation__expansion-handle")?.textContent shouldBe "▸"
 
-            root.dispose()
+            host.removeChild("root")
         }
     }
 
     test("expands a group's action submenu without consuming its navigation link") {
         runTest {
             val root = Div()
-            root.provideCoroutineScope(this)
+            val host = ComponentTestHost(this)
+            host.addChild("root", root)
             val navigated = mutableListOf<String>()
             val navigation = root.navigation(
                 id = "chat-navigation",
@@ -90,7 +91,7 @@ class NavigationExpansionTest : FunSpec({
             submenu.hasAttribute("hidden") shouldBe true
             submenu.querySelector("button#new-chat")?.textContent shouldBe "New chat"
 
-            chatLink.dispatchEvent(Event(clickEventType))
+            chatLink.dispatchClick()
             runCurrent()
             navigated shouldBe listOf("chat")
 
@@ -99,13 +100,13 @@ class NavigationExpansionTest : FunSpec({
             toggle.getAttribute("aria-expanded") shouldBe "true"
             submenu.hasAttribute("hidden") shouldBe false
 
-            toggle.dispatchEvent(Event(clickEventType))
+            toggle.dispatchClick()
             runCurrent()
             navigation.isGroupExpanded("chat-actions") shouldBe false
             toggle.getAttribute("aria-expanded") shouldBe "false"
             submenu.hasAttribute("hidden") shouldBe true
 
-            root.dispose()
+            host.removeChild("root")
         }
     }
 })

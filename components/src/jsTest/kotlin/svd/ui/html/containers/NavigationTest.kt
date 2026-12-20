@@ -7,13 +7,13 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import web.events.Event
 
 class NavigationTest : FunSpec({
     test("renders accessible navigation links and marks the selected page") {
         runTest {
             val root = Div()
-            root.provideCoroutineScope(this)
+            val host = ComponentTestHost(this)
+            host.addChild("root", root)
             val selected = mutableListOf<String>()
             val navigation = root.navigation(
                 ariaLabel = "Application",
@@ -37,18 +37,19 @@ class NavigationTest : FunSpec({
             navigation.element.querySelector("a[href='#home']")?.getAttribute("aria-current") shouldBe null
             navigation.element.querySelector("a[href='#admin']")?.getAttribute("aria-current") shouldBe "page"
 
-            navigation.element.querySelector("a[href='#admin']")!!.dispatchEvent(Event(clickEventType))
+            navigation.element.querySelector("a[href='#admin']")!!.dispatchClick()
             runCurrent()
             selected shouldBe listOf("admin")
 
-            root.dispose()
+            host.removeChild("root")
         }
     }
 
     test("supports expandable navigation with click and programmatic control") {
         runTest {
             val root = Div()
-            root.provideCoroutineScope(this)
+            val host = ComponentTestHost(this)
+            host.addChild("root", root)
             val navigation = root.navigation(
                 ariaLabel = "Chat actions",
                 items = listOf(
@@ -82,21 +83,22 @@ class NavigationTest : FunSpec({
             submenu.hasAttribute("hidden") shouldBe true
 
             navigation.setExpanded(true)
-            toggle.dispatchEvent(Event(clickEventType))
+            toggle.dispatchClick()
             runCurrent()
             navigation.isExpanded shouldBe false
             toggle.getAttribute("aria-expanded") shouldBe "false"
             submenu.hasAttribute("hidden") shouldBe true
             navigation.element.querySelector(".svd-navigation__expansion-handle")?.textContent shouldBe "▸"
 
-            root.dispose()
+            host.removeChild("root")
         }
     }
 
     test("keeps a navigation link separate from its expandable action submenu") {
         runTest {
             val root = Div()
-            root.provideCoroutineScope(this)
+            val host = ComponentTestHost(this)
+            host.addChild("root", root)
             val navigated = mutableListOf<String>()
             val navigation = root.navigation(
                 id = "chat-navigation",
@@ -129,12 +131,12 @@ class NavigationTest : FunSpec({
             submenu.hasAttribute("hidden") shouldBe true
             submenu.querySelector("button#new-chat")?.textContent shouldBe "New chat"
 
-            chatLink.dispatchEvent(Event(clickEventType))
+            chatLink.dispatchClick()
             runCurrent()
             navigated shouldBe listOf("chat")
             navigation.isGroupExpanded("chat-actions") shouldBe false
 
-            toggle.dispatchEvent(Event(clickEventType))
+            toggle.dispatchClick()
             runCurrent()
             navigation.isGroupExpanded("chat-actions") shouldBe true
             toggle.getAttribute("aria-expanded") shouldBe "true"
@@ -146,14 +148,15 @@ class NavigationTest : FunSpec({
             toggle.hasAttribute("hidden") shouldBe false
             submenu.hasAttribute("hidden") shouldBe true
 
-            root.dispose()
+            host.removeChild("root")
         }
     }
 
     test("renders grouped links and custom controls in separate list groups") {
         runTest {
             val root = Div()
-            root.provideCoroutineScope(this)
+            val host = ComponentTestHost(this)
+            host.addChild("root", root)
             val navigation = root.navigation(
                 groups = listOf(
                     NavigationGroup(
@@ -175,14 +178,15 @@ class NavigationTest : FunSpec({
             navigation.element.querySelector("ul.end-group")?.getAttribute("aria-label") shouldBe "Display settings"
             navigation.element.querySelector("ul.end-group > li > button#theme-toggle")?.textContent shouldBe "Theme"
 
-            root.dispose()
+            host.removeChild("root")
         }
     }
 
     test("updates navigation groups and selection dynamically") {
         runTest {
             val root = Div()
-            root.provideCoroutineScope(this)
+            val host = ComponentTestHost(this)
+            host.addChild("root", root)
             val navigated = mutableListOf<String>()
             val navigation = root.navigation(
                 ariaLabel = "Admin navigation",
@@ -204,7 +208,7 @@ class NavigationTest : FunSpec({
 
             navigation.element.querySelectorAll(":scope > ul").length shouldBe 2
             navigation.element.querySelector("a[href='#models']")?.getAttribute("aria-current") shouldBe "page"
-            navigation.element.querySelector("a[href='#models']")!!.dispatchEvent(Event(clickEventType))
+            navigation.element.querySelector("a[href='#models']")!!.dispatchClick()
             runCurrent()
             navigated shouldBe listOf("models")
 
@@ -215,7 +219,7 @@ class NavigationTest : FunSpec({
             navigation.element.querySelector("a[href='#models']") shouldBe null
             navigation.element.querySelector("a[href='#providers']")?.getAttribute("aria-current") shouldBe "page"
 
-            root.dispose()
+            host.removeChild("root")
         }
     }
 
@@ -252,7 +256,5 @@ class NavigationTest : FunSpec({
                 ),
             )
         }
-
-        root.dispose()
     }
 })

@@ -1,8 +1,12 @@
 # SVD HTML user guide
 
-This guide covers the state-management-independent `svd-html-core` API. The optional [Ballast guide](ballast/README.md) and [Lucide guide](lucide/README.md) describe their integrations.
+This guide covers the `svd-html-core` API and the optional browser components in `svd-html-components`. The [Ballast guide](ballast/README.md) and [Lucide guide](lucide/README.md) describe those integrations.
 
-The core module targets JVM, JS, and Wasm. Browser DOM and container APIs are available to JS and Wasm applications; common types such as `SortKey` can also be shared by service contracts. Container extensions such as `addClass`, `className`, and `clickedFlow` are in `svd.ui.html.containers` and may need explicit imports outside that package.
+The core module targets JVM, JS, and Wasm; `svd-html-components` targets JS and Wasm. Browser DOM and container APIs are available to JS and Wasm applications. Container extensions such as `addClass`, `className`, and `clickedFlow` are in `svd.ui.html.containers` and may need explicit imports outside that package.
+
+## Module and API classification
+
+Use `svd-html-core` for the HTML DSL, container lifecycle and bindings, semantic/native HTML elements, typed HTML extensions such as `Select` and `EnumSelect`, and `AppLayout`. Use the optional `svd-html-components` dependency for `Carousel`, `Navigation`, `RichTable`, `BorderLayout`, `StackLayout`, `DeckLayout`, and `TabPanel`. Existing Kotlin packages are unchanged; add the components dependency to the JS/Wasm source set when using those APIs. Component stylesheets remain separate resources and must be linked by the host page.
 
 Use `tooltip(text)` on a container to set its browser-native `title` tooltip. Pass `null` or a blank string to remove it; the tooltip presentation is controlled by the browser.
 
@@ -76,9 +80,9 @@ stack.getChild("summary") // the same managed container, or null when absent
 stack.removeChild("summary") // detaches and disposes the child
 ```
 
-`StackLayout` is a built-in `CustomContainer` styled as a vertical flex stack with a `1rem` gap. Use its inherited `addChild`, `getChild`, and `removeChild` methods for dynamic content, or use ordinary DSL builders for content declared in a render block. `BorderLayout` is also a `CustomContainer`; its named region methods reuse dynamic child slots, so a region omitted from a later render remains until explicitly removed with `removeChild("header")`, `removeChild("center")`, or another slot key.
+`StackLayout` from `svd-html-components` is a `CustomContainer` styled as a vertical flex stack with a `1rem` gap. Use its inherited `addChild`, `getChild`, and `removeChild` methods for dynamic content, or use ordinary DSL builders for content declared in a render block. `BorderLayout` is also in the components module; its named region methods reuse dynamic child slots, so a region omitted from a later render remains until explicitly removed with `removeChild("header")`, `removeChild("center")`, or another slot key. The `CustomContainer` base and its lifecycle API remain in core.
 
-`DeckLayout` displays one keyed view at a time. Views are added as fresh containers, retained when inactive, and disposed when removed or when the deck is disposed. `TabPanel` specializes the deck with accessible tabs; clicking a tab activates its view, Left/Right Arrow moves and activates tabs with wrapping, and Home/End moves to the first/last tab. The selected tab is the only one in the tab sequence, while Enter and Space use the native button activation behavior.
+`DeckLayout` and `TabPanel` from `svd-html-components` display one keyed view at a time. Views are added as fresh containers, retained when inactive, and disposed when removed or when the deck is disposed. `TabPanel` specializes the deck with accessible tabs; clicking a tab activates its view, Left/Right Arrow moves and activates tabs with wrapping, and Home/End moves to the first/last tab. The selected tab is the only one in the tab sequence, while Enter and Space use the native button activation behavior.
 
 ```kotlin
 val deck = DeckLayout()
@@ -154,7 +158,7 @@ When the same control is re-declared in a managed render pass, its two-way bindi
 
 ## Carousel
 
-`carousel` adds a named `<section>` containing a focusable, horizontally scrollable list of cards and compact previous/next buttons. Supply a stable managed `id`, a non-blank accessible name, and card content; use stable card keys when their presence or order can change:
+`carousel` from `svd-html-components` adds a named `<section>` containing a focusable, horizontally scrollable list of cards and compact previous/next buttons. Supply a stable managed `id`, a non-blank accessible name, and card content; use stable card keys when their presence or order can change:
 
 ```kotlin
 root.carousel("featured-characters", ariaLabel = "Featured characters") {
@@ -177,7 +181,7 @@ The cards remain ordinary list items and can contain any HTML DSL content. The o
 
 ## Navigation
 
-`Navigation` renders a labeled `<nav>` landmark with ordinary links. Its `select` method updates `aria-current="page"`; `onNavigate` receives the original DOM event synchronously, allowing client-side routing to prevent native navigation:
+`Navigation` from `svd-html-components` renders a labeled `<nav>` landmark with ordinary links. Its `select` method updates `aria-current="page"`; `onNavigate` receives the original DOM event synchronously, allowing client-side routing to prevent native navigation:
 
 ```kotlin
 val nav = navigation(
@@ -194,7 +198,7 @@ val nav = navigation(
 )
 ```
 
-Use `NavigationGroup` for separate lists inside one navigation component. Each group is a `<ul>`; set `className` when a group needs a custom CSS selector. Groups can also include optional non-link content in a list item, for example a theme control alongside page links. Core navigation has no dependency on a ViewModel; the optional Ballast adapter is described in the [Ballast guide](ballast/README.md).
+Use `NavigationGroup` for separate lists inside one navigation component. Each group is a `<ul>`; set `className` when a group needs a custom CSS selector. Groups can also include optional non-link content in a list item, for example a theme control alongside page links. Navigation has no dependency on a ViewModel; the optional Ballast adapter is described in the [Ballast guide](ballast/README.md).
 
 Call `Navigation.update(groups, selectedKey)` to replace the groups after construction. Existing managed children are reconciled, removed links are disposed, and the optional selected key updates `aria-current`; this supports state-driven navigation such as provider-specific commands.
 
@@ -249,7 +253,7 @@ nav.setGroupExpanded("chat-actions", true)
 
 ## Layouts and themes
 
-`AppLayout` provides a page root with header, start/end aside, main, and footer regions. `BorderLayout` provides an article with header, start/end aside, center section, and footer. The optional `svd-layout.css` stylesheet supplies a responsive CSS Grid layout using the semantic `.applayout` and `.borderlayout` roots, native region elements, and `.start`, `.end`, and `.center` position classes. It is not injected automatically: serve and link it from the host page. Keep region builder order aligned with reading and keyboard order, and provide accessible names for complementary asides.
+`AppLayout` is the core layout and provides a page root with header, start/end aside, main, and footer regions. Its optional `applayout.css` stylesheet supplies a responsive CSS Grid layout for `.applayout`; serve and link it from the host page. `BorderLayout` from `svd-html-components` provides an article with header, start/end aside, center section, and footer; `svd-layout.css` styles it along with `StackLayout`, `DeckLayout`, and `TabPanel`. Styles are not injected automatically. Keep region builder order aligned with reading and keyboard order, and provide accessible names for complementary asides.
 
 Pass `fillViewport = true` to `AppLayout` or `appLayout()` to pin the shell to `100dvh` with `overflow: hidden` (`.applayout--viewport`). The header and footer stay visible while `main` and the start/end asides get `min-height: 0; overflow-y: auto`: long forms scroll inside `main`, and chat windows with `height: 100%` can bound their own transcript scroll area. Below `48rem`, the layout returns to normal document flow so stacked single-column content is never clipped.
 
@@ -346,7 +350,7 @@ enumSelect<UserRole>(multiple = true, optionDisabled = { it == UserRole.USER }) 
 
 ## Provider-driven rich tables
 
-`RichTable` renders a semantic table with sortable headers, optional editable columns, optional row selection, and paged navigation. It keeps only the page returned by its `RichTableDataProvider`; it does not own or sort the collection. Paging and sorting are delegated to the provider, so a backend can execute the query. `SortKey` and `SortDirection` are serializable common types that a service contract can reuse.
+`RichTable` from `svd-html-components` renders a semantic table with sortable headers, optional editable columns, optional row selection, and paged navigation. It keeps only the page returned by its `RichTableDataProvider`; it does not own or sort the collection. Paging and sorting are delegated to the provider, so a backend can execute the query. `SortKey` and `SortDirection` remain serializable common types in core for service contracts.
 
 ```kotlin
 @Serializable
@@ -375,6 +379,6 @@ Provider page indexes are zero-based; the visible page number is one-based. Mark
 
 Use the typed `checkbox` builder for controls that expose a Boolean `checked` property. It can be combined with `form.onSubmit` to submit role or preference selections.
 
-The optional `richtable.css` provides table, sorting, editing, and paging styles. Link it from the host page; it is not injected automatically. The component uses a `.richtable` root and styles its direct child `<table>`. It uses Pico theme tokens when available and system colors otherwise, and exposes `--svd-rich-table-*` custom properties for application overrides.
+The optional `richtable.css` resource in `svd-html-components` provides table, sorting, editing, and paging styles. Link it from the host page; it is not injected automatically. The component uses a `.richtable` root and styles its direct child `<table>`. It uses Pico theme tokens when available and system colors otherwise, and exposes `--svd-rich-table-*` custom properties for application overrides.
 
 The event DSL includes `doubleClick`, `pointerDown`, `pointerUp`, and `pointerCancel` handlers. The `Tag` API and generic `tag(Tag.X)` builder are available for HTML elements without a dedicated convenience function.
