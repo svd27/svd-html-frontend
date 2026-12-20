@@ -23,6 +23,17 @@ the full index model (compound and `multiEntry` indexes) that existing
 wrappers hide. Design source of truth: [`indexdb/goals.md`](indexdb/goals.md).
 No dependency on `core`; designed for later standalone publication.
 
+### Optional command and trigger module
+
+`svd-html-commands` (directory `commands/`) is an optional dependency on
+`svd-html-core` for reusable caret-aware triggers, command registration and
+submit interception, candidate providers, and platform-normalized keymaps.
+Keep its pure engine in `commonMain` and its `Input`/`TextArea` popup adapter
+in JS/Wasm `webMain`; do not move generic trigger logic into core or add
+Ballast/application dependencies. Host applications own candidate data,
+command context, and routing from typed events. The RP consumer is tracked in
+[`svd-ai-rp#180`](https://github.com/svd27/svd-ai-rp/issues/180).
+
 ### Web Worker support (back-burner)
 
 **Back-burnered — do not pick up.** A lifecycle-managed Worker binding (typed messages via kotlinx.serialization,
