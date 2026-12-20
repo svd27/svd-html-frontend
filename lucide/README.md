@@ -15,6 +15,23 @@ div {
 }
 ```
 
+Create an SVG element from structured icon-node data with `createElement`, following Lucide's vanilla JavaScript API:
+
+```kotlin
+val brandMark = createElement(
+    iconNode = listOf(
+        IconNodeElement("path", mapOf("d" to "M4 12h16")),
+    ),
+    customAttrs = mapOf("class" to "brand-mark", "width" to 20),
+)
+
+div {
+    element.appendChild(brandMark)
+}
+```
+
+The returned SVG is a DOM element, not a managed container. Its node data and attributes are applied directly, so only use trusted, developer-authored values; never pass user-controlled content. `customAttrs` overrides the default SVG attributes.
+
 The `size` and `strokeWidth` arguments set the SVG dimensions and stroke width. The optional `className` is applied to the `<svg>` so CSS can adjust its dimensions or appearance; the stroke uses `currentColor`. Icons are decorative and hidden from assistive technology by default. Supply a nonblank `label` to expose the SVG as a named image. The size and stroke width must be positive.
 
 The current initial icon selection, based on Lucide `1.86.0`, is `Search`, `Menu`, `X`, `ArrowUpDown`, `ArrowUp`,

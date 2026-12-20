@@ -7,6 +7,30 @@ import io.kotest.matchers.string.shouldContain
 import svd.ui.html.containers.Div
 
 class LucideIconTest : FunSpec({
+    test("creates SVG elements from structured icon nodes") {
+        val icon = createElement(
+            iconNode = listOf(
+                IconNodeElement("path", mapOf("d" to "M4 12h16")),
+                IconNodeElement("circle", mapOf("cx" to 12, "cy" to 12, "r" to 2)),
+            ),
+            customAttrs = mapOf("width" to 32, "class" to "brand-mark", "stroke-width" to 1),
+        )
+
+        icon.namespaceURI shouldBe "http://www.w3.org/2000/svg"
+        icon.getAttribute("width") shouldBe "32"
+        icon.getAttribute("height") shouldBe "24"
+        icon.getAttribute("class") shouldBe "brand-mark"
+        icon.getAttribute("stroke-width") shouldBe "1"
+        icon.querySelector("path")?.getAttribute("d") shouldBe "M4 12h16"
+        icon.querySelector("circle")?.getAttribute("r") shouldBe "2"
+    }
+
+    test("rejects unsupported SVG attribute values") {
+        shouldThrow<IllegalArgumentException> {
+            createElement(listOf(IconNodeElement("path", mapOf("d" to true))))
+        }
+    }
+
     test("renders a decorative icon in a managed span") {
         val root = Div()
 
