@@ -1,9 +1,14 @@
+@file:OptIn(ExperimentalWasmJsInterop::class)
+
 package svd.ui.html.lucide
 
+import kotlin.js.unsafeCast
 import svd.ui.html.containers.Container
 import svd.ui.html.containers.Span
 import svd.ui.html.containers.inlineLiteralHTML
+import web.dom.document
 import web.html.HTMLElement
+import web.svg.SVGSVGElement
 
 /** Lucide release used for the icon definitions in this module. */
 const val LUCIDE_VERSION = "1.86.0"
@@ -167,6 +172,13 @@ object LucideIcons {
         """.trimIndent(),
     )
 
+    val ArrowBigRight = LucideIcon(
+        name = "arrow-big-right",
+        elements = """
+            <path d="M11 9a1 1 0 0 0 1-1V5.061a1 1 0 0 1 1.811-.75l6.836 6.836a1.207 1.207 0 0 1 0 1.707l-6.836 6.835a1 1 0 0 1-1.811-.75V16a1 1 0 0 0-1-1H5a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z"></path>
+        """.trimIndent(),
+    )
+
     val LogIn = LucideIcon(
         name = "log-in",
         elements = """
@@ -211,6 +223,55 @@ object LucideIcons {
         """.trimIndent(),
     )
 }
+
+/** A single SVG element in a [LucideIconNode]. */
+data class IconNodeElement(
+    val tag: String,
+    val attributes: Map<String, Any>,
+)
+
+/** Structured child elements for a Lucide SVG icon. */
+typealias LucideIconNode = List<IconNodeElement>
+
+/**
+ * Creates an SVG DOM element from structured icon-node data, following Lucide's vanilla JavaScript API.
+ *
+ * Icon-node tags and attributes are applied directly to the DOM without sanitization. Only pass trusted,
+ * developer-authored data; never pass user-controlled values.
+ *
+ * @param iconNode SVG child tags and their attributes.
+ * @param customAttrs SVG attributes that override the default Lucide attributes.
+ */
+fun createElement(iconNode: LucideIconNode, customAttrs: Map<String, Any> = emptyMap()): SVGSVGElement {
+    val svg = createSvgElement("svg", defaultSvgAttributes + customAttrs).unsafeCast<SVGSVGElement>()
+    iconNode.forEach { node ->
+        svg.appendChild(createSvgElement(node.tag, node.attributes))
+    }
+    return svg
+}
+
+private const val svgNamespace = "http://www.w3.org/2000/svg"
+
+private val defaultSvgAttributes = mapOf(
+    "xmlns" to svgNamespace,
+    "width" to 24,
+    "height" to 24,
+    "viewBox" to "0 0 24 24",
+    "fill" to "none",
+    "stroke" to "currentColor",
+    "stroke-width" to 2,
+    "stroke-linecap" to "round",
+    "stroke-linejoin" to "round",
+)
+
+private fun createSvgElement(tag: String, attributes: Map<String, Any>) =
+    document.createElementNS(svgNamespace, tag).also { element ->
+        attributes.forEach { (name, value) ->
+            require(name.isNotBlank()) { "SVG attribute name must not be blank" }
+            require(value is String || value is Number) { "SVG attribute values must be strings or numbers" }
+            element.setAttribute(name, value.toString())
+        }
+    }
 
 /**
  * Adds a managed span containing a static Lucide SVG. The SVG is decorative by default; set [label]
