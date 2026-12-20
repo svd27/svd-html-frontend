@@ -26,6 +26,7 @@ Use `svd-html-core` for the HTML DSL, typed controls such as `EnumSelect`, and `
 - [Architecture and implementation notes](architecture.md) — design decisions and pointers for contributors.
 - [Core module overview](core/README.md) — module boundaries and links to the user guide and architecture.
 - [Components module overview](components/README.md) — browser component and layout inventory.
+- [Interactive demo](demo/README.md) — standalone Kotlin/JS showcase, served and bundled with Vite.
 
 ## Build
 
@@ -52,6 +53,10 @@ To compile the core and component browser targets, run their tests, and run Inde
     :svd-indexeddb:compileKotlinJvm
 ```
 
-The Gradle project names are `:svd-html-core`, `:svd-html-components`, `:svd-html-ballast`, `:svd-html-lucide`, and `:svd-indexeddb`.
+The Gradle project names are `:svd-html-core`, `:svd-html-components`, `:svd-html-ballast`, `:svd-html-lucide`, `:svd-indexeddb`, and `:demo`. Importing this library build into an IDE makes the demo available as the `:demo` project.
+
+## Demo
+
+The demo is also a standalone Gradle project with its own settings and wrapper. Run it from `demo` to use its composite build and Vite tasks independently of the parent `svd-parent` project and without publishing library artifacts. See the [demo instructions](demo/README.md) to start Vite or create a production build.
 
 NB: if you are new to kotlin I highly recommend reading the [Kotlin documentation](https://kotlinlang.org/docs/home.html) and using jetbrain's free intelliJ IDE to develop.
