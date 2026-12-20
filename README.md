@@ -14,11 +14,12 @@ The library has its own Gradle settings, dependency catalog, properties, and wra
 | --- | --- | --- |
 | `svd-html-core` | The state-management-independent HTML DSL, container lifecycle and rendering, browser events and Flow bindings, semantic/native element wrappers, typed HTML extensions, pure completion narrowing, a managed JS/Wasm completion popup for `Input` and `TextArea`, and `AppLayout`. The module targets JVM, JS, and Wasm; browser APIs are for JS/Wasm. | [Core module overview](core/README.md) |
 | `svd-html-components` | Optional browser UI components and layouts: `Carousel`, `Navigation`, `RichTable`, `BorderLayout`, `StackLayout`, `DeckLayout`, and `TabPanel`. It depends on core and targets JS/Wasm. | [Components module overview](components/README.md) |
+| `svd-html-commands` | Optional trigger/completion registry, command submission interception, modifier keymaps, and JS/Wasm bindings for `Input` and `TextArea`. It depends on core, targets JVM/JS/Wasm, and has no Ballast or application dependency. | [Commands module overview](commands/README.md) |
 | `svd-html-ballast` | Optional adapter for Copperleaf Ballast ViewModels. It provides state, input, and component navigation bindings, and re-exports core plus browser components for convenient integration. | [Ballast guide](ballast/README.md) |
 | `svd-html-lucide` | Optional Lucide icon definitions and a managed inline-SVG helper for JS/Wasm applications. It depends on core and needs no startup initialization. | [Lucide guide](lucide/README.md) |
 | `svd-indexeddb` | Standalone browser IndexedDB wrapper for JS/WasmJs, with schema migrations, transactions, indexes, key ranges, and cursor flows. It has no dependency on core. | [IndexedDB guide](indexdb/README.md) |
 
-Use `svd-html-core` for the HTML DSL, typed controls such as `EnumSelect`, platform-independent completion narrowing, the browser completion popup, and `AppLayout`. Add `svd-html-components` for the reusable browser components and layouts; add `svd-html-ballast` only if the application uses Ballast, `svd-html-lucide` only if it wants the bundled icons, and `svd-indexeddb` only if it needs browser storage. No module-level runtime initialization is required.
+Use `svd-html-core` for the HTML DSL, typed controls such as `EnumSelect`, platform-independent completion narrowing, the browser completion popup, and `AppLayout`. Add `svd-html-components` for the reusable browser components and layouts, and `svd-html-commands` for optional text-triggered completions, command routing, and keymaps. Add `svd-html-ballast` only if the application uses Ballast, `svd-html-lucide` only if it wants the bundled icons, and `svd-indexeddb` only if it needs browser storage. No module-level runtime initialization is required.
 
 ## Documentation
 
@@ -26,6 +27,7 @@ Use `svd-html-core` for the HTML DSL, typed controls such as `EnumSelect`, platf
 - [Architecture and implementation notes](architecture.md) — design decisions and pointers for contributors.
 - [Core module overview](core/README.md) — module boundaries and links to the user guide and architecture.
 - [Components module overview](components/README.md) — browser component and layout inventory.
+- [Commands module overview](commands/README.md) — generic command, trigger, completion, keymap, and browser-binding APIs.
 - [Interactive demo](demo/README.md) — standalone Kotlin/JS showcase, served and bundled with Vite.
 
 ## Build
@@ -36,7 +38,7 @@ Run the Gradle wrapper from this directory to build all modules:
 .\gradlew.bat build
 ```
 
-To compile the core and component browser targets, run their tests, and run IndexedDB browser regression tests:
+To compile the core, component, and command browser targets, run their tests, and run IndexedDB browser regression tests:
 
 ```powershell
 .\gradlew.bat `
@@ -48,12 +50,17 @@ To compile the core and component browser targets, run their tests, and run Inde
     :svd-html-components:compileKotlinWasmJs `
     :svd-html-components:jsTest `
     :svd-html-components:wasmJsTest `
+    :svd-html-commands:compileKotlinJs `
+    :svd-html-commands:compileKotlinWasmJs `
+    :svd-html-commands:jvmTest `
+    :svd-html-commands:jsTest `
+    :svd-html-commands:wasmJsTest `
     :svd-indexeddb:jsTest `
     :svd-indexeddb:wasmJsTest `
     :svd-indexeddb:compileKotlinJvm
 ```
 
-The Gradle project names are `:svd-html-core`, `:svd-html-components`, `:svd-html-ballast`, `:svd-html-lucide`, `:svd-indexeddb`, and `:demo`. Importing this library build into an IDE makes the demo available as the `:demo` project.
+The Gradle project names are `:svd-html-core`, `:svd-html-components`, `:svd-html-commands`, `:svd-html-ballast`, `:svd-html-lucide`, `:svd-indexeddb`, and `:demo`. Importing this library build into an IDE makes the demo available as the `:demo` project.
 
 ## Demo
 

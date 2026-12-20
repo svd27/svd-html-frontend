@@ -1,12 +1,16 @@
 # SVD HTML user guide
 
-This guide covers the `svd-html-core` API and the optional browser components in `svd-html-components`. The [Ballast guide](ballast/README.md) and [Lucide guide](lucide/README.md) describe those integrations.
+This guide covers the `svd-html-core` API and optional browser modules: `svd-html-components` and `svd-html-commands`. The [Ballast guide](ballast/README.md) and [Lucide guide](lucide/README.md) describe those integrations.
 
-The core module targets JVM, JS, and Wasm; `svd-html-components` targets JS and Wasm. Browser DOM and container APIs are available to JS and Wasm applications. Container extensions such as `addClass`, `className`, and `clickedFlow` are in `svd.ui.html.containers` and may need explicit imports outside that package.
+The core and commands modules target JVM, JS, and Wasm; `svd-html-components` targets JS and Wasm. Browser DOM and container APIs are available to JS and Wasm applications. Container extensions such as `addClass`, `className`, and `clickedFlow` are in `svd.ui.html.containers` and may need explicit imports outside that package.
 
 ## Module and API classification
 
-Use `svd-html-core` for the HTML DSL, container lifecycle and bindings, semantic/native HTML elements, typed HTML extensions such as `Select` and `EnumSelect`, pure completion narrowing, the JS/Wasm `completionPopup` for `Input` and `TextArea`, and `AppLayout`. Use the optional `svd-html-components` dependency for `Carousel`, `Navigation`, `RichTable`, `BorderLayout`, `StackLayout`, `DeckLayout`, and `TabPanel`. Existing Kotlin packages are unchanged; add the components dependency to the JS/Wasm source set when using those APIs. Component stylesheets remain separate resources and must be linked by the host page.
+Use `svd-html-core` for the HTML DSL, container lifecycle and bindings, semantic/native HTML elements, typed HTML extensions such as `Select` and `EnumSelect`, pure completion narrowing, the JS/Wasm `completionPopup` for `Input` and `TextArea`, and `AppLayout`. Use the optional `svd-html-components` dependency for `Carousel`, `Navigation`, `RichTable`, `BorderLayout`, `StackLayout`, `DeckLayout`, and `TabPanel`. Use `svd-html-commands` for generic trigger matching, command registration and submit interception, completion providers, keymaps, and the JS/Wasm `commandInput` adapter. Both optional modules depend on core; neither adds its APIs to core. Existing Kotlin packages are unchanged; add browser-module dependencies to the JS/Wasm source set when using their APIs. Component stylesheets remain separate resources and must be linked by the host page.
+
+## Command and trigger bindings
+
+The optional `svd-html-commands` module keeps trigger detection, command parsing, host context, and keymap registration outside core. Register multiple triggers and commands with `CommandRegistry`; each trigger can use a different anchor and completion provider. The common registry is testable on JVM, JS, and Wasm, while its `commandInput` adapter composes with the accessible core popup for browser `Input` and `TextArea` controls. See the [commands module guide](commands/README.md) for a complete example and submission semantics.
 
 Use `tooltip(text)` on a container to set its browser-native `title` tooltip. Pass `null` or a blank string to remove it; the tooltip presentation is controlled by the browser.
 
