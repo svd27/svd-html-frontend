@@ -86,12 +86,12 @@ class BindingScopeTest : FunSpec({
         root.dispose()
     }
 
-    test("deprecated bindValuesInRegion remains a content-rendering alias") {
+    test("bindContent renders each emitted value") {
         val root = Div()
         root.provideCoroutineScope(CoroutineScope(currentCoroutineContext()))
         val values = MutableStateFlow("initial")
 
-        root.bindValuesInRegion(values) { value ->
+        root.bindContent(values) { value ->
             div { +value }
         }
 
