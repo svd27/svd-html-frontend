@@ -26,6 +26,13 @@ class CommandRegistryTest : FunSpec({
         registry.activeCompletion("pick [Lar", 9, 7) shouldBe null
     }
 
+    test("terminates when the trigger prefix opens the input") {
+        val registry = CommandRegistry<Unit>()
+            .registerTrigger(CommandTrigger("entity", "[", TriggerAnchor.ANYWHERE, "]"))
+
+        registry.activeCompletion("[", 1, 1)?.trigger?.id shouldBe "entity"
+    }
+
     test("prefers the latest valid trigger and returns a half-open range") {
         val registry = CommandRegistry<Unit>()
             .registerTrigger(CommandTrigger("tag", "@", TriggerAnchor.ANYWHERE))
