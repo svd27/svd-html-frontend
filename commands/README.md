@@ -49,6 +49,8 @@ val commands = CommandRegistry<HostContext>()
 
 `CommandRegistry.interceptSubmit(text)` returns `SubmitInterception.Handled` only for a registered command name or alias and otherwise returns the exact original input as `PassThrough`. Arguments support whitespace separation, single- or double-quoted values, and backslash escaping. Commands at the start of the draft (or after only blank lines) can be intercepted; text before a command line remains pass-through to avoid dropping prose. `Command.execute` receives parsed arguments and host context.
 
+When a trigger is registered as `CommandTrigger("slash", "/", ...)`, `/help` is available automatically and appears in slash suggestions. Submitting it emits `CommandEvent.HelpRequested` with help generated from the currently registered commands and keymaps; call `event.help.toText(platform)` to get display-ready text. Command summaries, aliases, and argument placeholders are included. Add a `summary` to `KeymapBinding` to explain an interaction; otherwise its binding ID is used as the description. Completion navigation tips are included as well.
+
 `KeymapRegistry` supports runtime registration/removal of single-stroke chords and sequences. `KeyModifier.PRIMARY` means `Meta` on macOS and `Control` on Windows/Linux. Dispatch returns a binding ID for the host to route as a command or UI action; incomplete sequences return `Pending` and can be reset with `clearPending()`.
 
 ## Browser binding
@@ -78,7 +80,11 @@ form("composer") {
         context = { currentHostContext },
         platform = KeymapPlatform.WINDOWS,
         keymaps = KeymapRegistry().register(
-            KeymapBinding("submit", listOf(KeyStroke("Enter", setOf(KeyModifier.PRIMARY)))),
+            KeymapBinding(
+                "submit",
+                listOf(KeyStroke("Enter", setOf(KeyModifier.PRIMARY))),
+                summary = "Send the current message",
+            ),
         ),
         onEvent = { event ->
             when (event) {
@@ -87,6 +93,7 @@ form("composer") {
                     event.session?.argumentPlaceholder,
                 )
                 is CommandEvent.Submitted -> logCommand(event.command.name, event.arguments)
+                is CommandEvent.HelpRequested -> showHelp(event.help.toText(KeymapPlatform.WINDOWS))
                 is CommandEvent.KeyCommand -> handleAction(event.id)
                 is CommandEvent.PassThrough -> sendOrdinaryText(event.text)
             }
@@ -95,4 +102,4 @@ form("composer") {
 }
 ```
 
-The binding intercepts recognized commands on form submission and executes their handler with the current `context`; ordinary text and unknown commands are emitted as `PassThrough` without being rewritten. Call `CommandInputBinding.submit(text)` when submission is initiated outside the parent form. When the host already owns the form's `submit` event (for example a shared chat composer), pass `interceptFormSubmit = false` and route submissions through `interceptCurrentValue()` and `dispatchSubmit(interception)` so command interception never races or double-handles the host's submit listener. `maxResults` (default 10) caps the popup, `CommandCompletion.description` renders optional muted trailing detail (such as an entity owner or current holder), and keymap dispatch skips keydown events already consumed by the completion popup. The command module is available as `:svd-html-commands` in the standalone library build.
+The binding intercepts recognized commands on form submission and executes their handler with the current `context`; ordinary text and unknown commands are emitted as `PassThrough` without being rewritten. Call `CommandInputBinding.submit(text)` when submission is initiated outside the parent form. When the host already owns the form's `submit` event (for example a shared chat composer), pass `interceptFormSubmit = false` and route submissions through `interceptCurrentValue()` and `dispatchSubmit(interception)` so command interception never races or double-handles the host's submit listener. `maxResults` (default 10) caps the popup, `CommandCompletion.description` renders optional muted trailing detail (such as an entity owner or current holder), and keymap dispatch skips keydown events already consumed by the completion popup. Hosts with their own Enter-to-submit handling can check `CommandInputBinding.isCompletionOpen` (or match single shortcuts with `KeyStroke.matches(input, platform)`, which shares the registry's `PRIMARY` normalization) so Enter accepts a completion instead of sending the form. The command module is available as `:svd-html-commands` in the standalone library build.

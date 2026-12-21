@@ -42,6 +42,11 @@ class Ul(id: String = "") : Container<HTMLUListElement>(Tag.Ul, id)
 fun <T : HTMLElement> Container<T>.ul(id: String = "", init: Ul.() -> Unit = {}): Ul =
     add(id, Ul::class, ::Ul, init)
 
+class Ol(id: String = "") : Container<HTMLOListElement>(Tag.Ol, id)
+
+fun <T : HTMLElement> Container<T>.ol(id: String = "", init: Ol.() -> Unit = {}): Ol =
+    add(id, Ol::class, ::Ol, init)
+
 class Li(id: String = "") : Container<HTMLLIElement>(Tag.Li, id)
 
 fun <T : HTMLElement> Container<T>.li(id: String = "", init: Li.() -> Unit = {}): Li =

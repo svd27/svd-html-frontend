@@ -34,7 +34,7 @@ data class KeyInput(
     val shift: Boolean = false,
 )
 
-data class KeymapBinding(val id: String, val sequence: List<KeyStroke>) {
+data class KeymapBinding(val id: String, val sequence: List<KeyStroke>, val summary: String = "") {
     init {
         require(id.isNotBlank()) { "A keymap binding ID cannot be blank" }
         require(sequence.isNotEmpty()) { "A keymap sequence cannot be empty" }
@@ -46,10 +46,39 @@ sealed interface KeymapDispatch {
     data class Execute(val id: String) : KeymapDispatch
 }
 
+/** Returns true when this keystroke matches [input] after resolving [KeyModifier.PRIMARY] for [platform]. */
+fun KeyStroke.matches(input: KeyInput, platform: KeymapPlatform): Boolean =
+    normalized(platform) == input.toStroke()
+
+private fun KeyInput.toStroke(): KeyStroke {
+    val modifiers = buildSet {
+        if (ctrl) add(KeyModifier.CTRL)
+        if (meta) add(KeyModifier.META)
+        if (alt) add(KeyModifier.ALT)
+        if (shift) add(KeyModifier.SHIFT)
+    }
+    return KeyStroke(key.lowercase(), modifiers)
+}
+
+private fun KeyStroke.normalized(platform: KeymapPlatform): KeyStroke {
+    val normalizedModifiers = modifiers.mapTo(mutableSetOf()) { modifier ->
+        when {
+            modifier == KeyModifier.PRIMARY && platform == KeymapPlatform.MACOS -> KeyModifier.META
+            modifier == KeyModifier.PRIMARY -> KeyModifier.CTRL
+            else -> modifier
+        }
+    }
+    return copy(key = key.lowercase(), modifiers = normalizedModifiers)
+}
+
 /** Mutable keymap registry with primary-modifier normalization and multi-stroke sequences. */
 class KeymapRegistry {
     private val bindings = linkedMapOf<String, KeymapBinding>()
     private var pending = emptyList<KeyStroke>()
+
+    /** Snapshot of registered interactions in their declaration order. */
+    val registeredBindings: List<KeymapBinding>
+        get() = bindings.values.toList()
 
     fun register(binding: KeymapBinding): KeymapRegistry {
         pending = emptyList()
@@ -64,7 +93,7 @@ class KeymapRegistry {
 
     /** Returns null for an unbound stroke, [KeymapDispatch.Pending] for a sequence prefix, or its action. */
     fun dispatch(input: KeyInput, platform: KeymapPlatform): KeymapDispatch? {
-        val actual = input.toStroke(platform)
+        val actual = input.toStroke()
         val attempted = pending + actual
         val matching = bindings.values.filter { binding ->
             binding.sequence.size >= attempted.size && binding.sequence.take(attempted.size)
@@ -89,26 +118,5 @@ class KeymapRegistry {
 
     fun clearPending() {
         pending = emptyList()
-    }
-
-    private fun KeyInput.toStroke(platform: KeymapPlatform): KeyStroke {
-        val modifiers = buildSet {
-            if (ctrl) add(KeyModifier.CTRL)
-            if (meta) add(KeyModifier.META)
-            if (alt) add(KeyModifier.ALT)
-            if (shift) add(KeyModifier.SHIFT)
-        }
-        return KeyStroke(key.lowercase(), modifiers)
-    }
-
-    private fun KeyStroke.normalized(platform: KeymapPlatform): KeyStroke {
-        val normalizedModifiers = modifiers.mapTo(mutableSetOf()) { modifier ->
-            when {
-                modifier == KeyModifier.PRIMARY && platform == KeymapPlatform.MACOS -> KeyModifier.META
-                modifier == KeyModifier.PRIMARY -> KeyModifier.CTRL
-                else -> modifier
-            }
-        }
-        return copy(key = key.lowercase(), modifiers = normalizedModifiers)
     }
 }

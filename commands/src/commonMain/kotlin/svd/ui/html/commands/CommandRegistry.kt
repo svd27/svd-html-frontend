@@ -2,6 +2,7 @@ package svd.ui.html.commands
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import svd.ui.html.CompletionSpan
 
 /** Runtime registry for completion triggers and host-defined commands. */
@@ -21,6 +22,9 @@ class CommandRegistry<C> {
     /** Registers a command name and aliases under its configured trigger. */
     fun registerCommand(command: Command<C>): CommandRegistry<C> {
         val names = listOf(command.name) + command.aliases
+        require(command.triggerId != "slash" || names.none { it.equals("help", ignoreCase = true) }) {
+            "The /help command is built in and cannot be registered"
+        }
         require(names.map(String::lowercase).distinct().size == names.size) {
             "Command names and aliases must be unique, ignoring case"
         }
@@ -89,8 +93,16 @@ class CommandRegistry<C> {
             return command?.argumentProvider?.candidates(CompletionRequest(session)) ?: flowOf(emptyList())
         }
 
-        registration.provider?.let { return it.candidates(CompletionRequest(session)) }
-        return flowOf(commandsForTrigger(session.trigger.id))
+        val candidates = registration.provider?.candidates(CompletionRequest(session))
+            ?: flowOf(commandsForTrigger(session.trigger.id))
+        return if (isBuiltInHelpTrigger(session.trigger)) {
+            candidates.map { results ->
+                if (results.any(::isHelpCompletion)) results
+                else listOf(helpCompletion()) + results
+            }
+        } else {
+            candidates
+        }
     }
 
     /** Intercepts only a complete, registered command token; all other text passes through unchanged. */
@@ -102,9 +114,51 @@ class CommandRegistry<C> {
         val commandTokens = tokenizeArguments(text.substring(commandTailStart))
             ?: return SubmitInterception.PassThrough(text)
         val name = commandTokens.firstOrNull() ?: return SubmitInterception.PassThrough(text)
+        if (isBuiltInHelpTrigger(session.trigger) && name.equals("help", ignoreCase = true)) {
+            return SubmitInterception.HelpRequested(text)
+        }
         val command = commands[session.trigger.id to name.lowercase()]
             ?: return SubmitInterception.PassThrough(text)
         return SubmitInterception.Handled(command, commandTokens.drop(1), text)
+    }
+
+    /** Builds help from the commands and keyboard interactions currently registered by the host. */
+    fun help(keymaps: KeymapRegistry): CommandHelp {
+        val commands = buildList {
+            if (triggers.values.any { isBuiltInHelpTrigger(it.trigger) }) {
+                add(
+                    CommandHelpEntry(
+                        triggerId = "slash",
+                        triggerPrefix = "/",
+                        name = "help",
+                        aliases = emptyList(),
+                        argumentPlaceholder = null,
+                        summary = "Show registered commands and keyboard interactions",
+                    ),
+                )
+            }
+            this@CommandRegistry.commands.values
+                .distinctBy { it.triggerId to it.name.lowercase() }
+                .forEach { command ->
+                    val trigger = triggers[command.triggerId]?.trigger
+                    add(
+                        CommandHelpEntry(
+                            triggerId = command.triggerId,
+                            triggerPrefix = trigger?.prefix,
+                            name = command.name,
+                            aliases = command.aliases.sortedBy(String::lowercase),
+                            argumentPlaceholder = command.argumentPlaceholder,
+                            summary = command.summary,
+                        ),
+                    )
+                }
+        }
+        return CommandHelp(
+            commands = commands,
+            interactions = keymaps.registeredBindings.map { binding ->
+                InteractionHelpEntry(binding.id, binding.sequence, binding.summary)
+            },
+        )
     }
 
     /** Applies a candidate while preserving an existing closing delimiter and returning the new caret. */
@@ -147,6 +201,19 @@ class CommandRegistry<C> {
                 payload = command,
             )
         }
+
+    private fun isBuiltInHelpTrigger(trigger: CommandTrigger): Boolean =
+        trigger.id == "slash" && trigger.prefix == "/"
+
+    private fun isHelpCompletion(completion: CommandCompletion): Boolean =
+        completion.key.equals("help", ignoreCase = true) ||
+            completion.label.equals("help", ignoreCase = true) ||
+            completion.insertionText.equals("help", ignoreCase = true)
+
+    private fun helpCompletion() = CommandCompletion(
+        key = "help",
+        label = "help",
+    )
 
     private fun triggerMatches(text: String, caret: Int, trigger: CommandTrigger): List<TriggerMatch> {
         val matches = mutableListOf<TriggerMatch>()

@@ -67,3 +67,12 @@ Compose APIs or code-generation processor; consumers can configure string
 generation in their own modules. Confirm supported targets and dependency
 compatibility with the library's Kotlin version when implementation is
 considered.
+
+## Engineering notes
+
+- [Debugging browser test hangs](docs/debugging-browser-test-hangs.md) —
+  playbook from the December 2026 `jsBrowserTest` infinite-loop incident
+  (root cause: `String.lastIndexOf` startIndex semantics differing between
+  Kotlin/JVM and JS in `CommandRegistry.triggerMatches`): symptom
+  signatures, karma/socket.io timeline forensics, CDP pause-sampling
+  technique, and why JVM tests cannot catch JS-only loops.
