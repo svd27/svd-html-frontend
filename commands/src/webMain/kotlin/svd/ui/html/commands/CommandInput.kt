@@ -38,6 +38,10 @@ class CommandInputBinding<C> internal constructor(
     private var candidates: List<CommandCompletion> = emptyList()
     private var requestVersion = 0
 
+    /** True while the completion popup is visible and consuming Enter, Escape, or arrow keys. */
+    val isCompletionOpen: Boolean
+        get() = popup?.isOpen == true
+
     internal fun attachPopup(popup: CompletionPopup<CommandCompletion>) {
         this.popup = popup
     }

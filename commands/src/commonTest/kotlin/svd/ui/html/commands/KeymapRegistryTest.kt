@@ -37,4 +37,22 @@ class KeymapRegistryTest : FunSpec({
         keymaps.unregister("submit") shouldBe true
         keymaps.dispatch(KeyInput("Enter"), KeymapPlatform.LINUX) shouldBe null
     }
+
+    test("matches a single keystroke with exact modifiers and primary normalization") {
+        val ctrlEnter = KeyStroke("Enter", setOf(KeyModifier.CTRL))
+        val primaryEnter = KeyStroke("Enter", setOf(KeyModifier.PRIMARY))
+        val plainEnter = KeyStroke("enter")
+
+        ctrlEnter.matches(KeyInput("Enter", ctrl = true), KeymapPlatform.WINDOWS) shouldBe true
+        ctrlEnter.matches(KeyInput("Enter", meta = true), KeymapPlatform.MACOS) shouldBe false
+        ctrlEnter.matches(KeyInput("Enter"), KeymapPlatform.WINDOWS) shouldBe false
+        ctrlEnter.matches(KeyInput("Enter", ctrl = true, shift = true), KeymapPlatform.WINDOWS) shouldBe false
+
+        primaryEnter.matches(KeyInput("Enter", meta = true), KeymapPlatform.MACOS) shouldBe true
+        primaryEnter.matches(KeyInput("Enter", ctrl = true), KeymapPlatform.MACOS) shouldBe false
+        primaryEnter.matches(KeyInput("Enter", ctrl = true), KeymapPlatform.WINDOWS) shouldBe true
+
+        plainEnter.matches(KeyInput("Enter"), KeymapPlatform.LINUX) shouldBe true
+        plainEnter.matches(KeyInput("Enter", shift = true), KeymapPlatform.LINUX) shouldBe false
+    }
 })
