@@ -34,6 +34,23 @@ elements to the library; the generic `tag()` helper is for uncommon elements.
 Browser-only APIs belong in JS/Wasm source sets, keeping `commonMain`
 platform-neutral (JVM target must keep compiling).
 
+## Layout and scrolling contract
+
+- Prefer semantic HTML structure (`header`, `nav`, `main`, `aside`, `section`,
+  `article`, `footer`, `form`) and the library's layout containers
+  (`AppLayout`, `BorderLayout`, `StackLayout`, `DeckLayout`) over generic `div`
+  scaffolding. Keep CSS selectors centered on semantic regions and layout
+  classes rather than deep structural overrides.
+- Layouts must handle sizing and scrolling out of the box. A viewport-filling
+  shell keeps header/footer visible while main and side regions scroll; split
+  and center layouts must bound their content track (`minmax(0, 1fr)`,
+  `min-height: 0`, `overflow: auto` on the scroll region) so consumers do not
+  have to wire up `height: 100%` / `min-height: 0` chains themselves.
+- When a consumer needs a layout behavior the library lacks (such as a
+  bounded split view with a pinned footer/composer), extend the library
+  component and its stylesheet instead of relying on consumer-side
+  `position: fixed` or magic `100dvh` offset calculations.
+
 ## Consumers
 
 `svd-ai-rp` consumes this library as `svd.html:svd-html-*:0.1.0-SNAPSHOT`

@@ -35,6 +35,7 @@ data class CommandCompletion(
     val label: String,
     val insertionText: String = label,
     val group: String? = null,
+    val description: String? = null,
     val keywords: List<String> = emptyList(),
     val payload: Any? = null,
 ) {
