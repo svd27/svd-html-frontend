@@ -32,9 +32,8 @@ class CommandRegistryTest : FunSpec({
             .registerTrigger(CommandTrigger("entity", "[", TriggerAnchor.ANYWHERE, "]"))
             .registerTrigger(CommandTrigger("slash", "/", TriggerAnchor.START_OF_INPUT))
 
-        // Regression: on JS, String.lastIndexOf(prefix, -1) clamps to 0 and returns 0 again,
-        // so scanning past a match at index 0 must stop instead of looping forever.
         registry.activeCompletion("[Travel Cloak", 13, 13)?.span?.query shouldBe "Travel Cloak"
+        registry.activeCompletion("[", 1, 1)?.trigger?.id shouldBe "entity"
         registry.activeCompletion("[closed] trailing", 17, 17) shouldBe null
         registry.activeCompletion("/retry later", 12, 12)?.trigger?.id shouldBe "slash"
     }
