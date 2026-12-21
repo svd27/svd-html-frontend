@@ -10,6 +10,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import svd.ui.html.containers.*
+import web.html.HTMLButtonElement
+import web.html.HTMLElement
 
 class LayoutTest : FunSpec({
     test("BorderLayout is an independent article layout with a section center") {
@@ -122,6 +124,74 @@ class LayoutTest : FunSpec({
             runCurrent()
             centerClicks shouldBe 0
             host.removeChild("app")
+        }
+    }
+
+    test("BorderLayout fillViewport opts into the bounded viewport class") {
+        val testHost = ComponentTestHost(CoroutineScope(currentCoroutineContext()))
+        val host = Div()
+        testHost.addChild("host", host)
+        val layout = host.borderLayout("bounded", fillViewport = true) {
+            center { +"Center" }
+        }
+
+        layout.hasClass("borderlayout") shouldBe true
+        layout.hasClass("borderlayout--viewport") shouldBe true
+        layout.element.querySelector(".region-toggle") shouldBe null
+        testHost.removeChild("host")
+    }
+
+    test("BorderLayout minimizable end aside collapses, expands, and collapses on Escape") {
+        runTest {
+            val changes = mutableListOf<Pair<LayoutRegion, Boolean>>()
+            val testHost = ComponentTestHost(CoroutineScope(currentCoroutineContext()))
+            val host = Div()
+            testHost.addChild("host", host)
+            val layout = host.borderLayout(
+                id = "rp-layout",
+                fillViewport = true,
+                endAsideMinimizable = true,
+                endAsideLabel = "Inspector",
+                onMinimizedChange = { region, minimized -> changes += region to minimized },
+            ) {
+                center { +"Transcript" }
+                endAside { +"Scene and bible" }
+            }
+
+            val aside = layout.element.querySelector("aside.end") as HTMLElement
+            val toggle = layout.element.querySelector("button.region-toggle") as HTMLButtonElement
+            toggle.hasAttribute("hidden") shouldBe false
+            toggle.getAttribute("aria-controls") shouldBe aside.id
+            toggle.getAttribute("aria-expanded") shouldBe "true"
+            aside.hasAttribute("data-minimized") shouldBe false
+
+            toggle.dispatchClick()
+            runCurrent()
+            layout.endAsideMinimized shouldBe true
+            aside.getAttribute("data-minimized") shouldBe ""
+            aside.hasAttribute("inert") shouldBe true
+            aside.getAttribute("aria-hidden") shouldBe "true"
+            layout.element.getAttribute("data-minimized-end") shouldBe ""
+            toggle.getAttribute("aria-expanded") shouldBe "false"
+            toggle.getAttribute("aria-label") shouldBe "Show Inspector"
+            changes shouldBe listOf(LayoutRegion.END to true)
+
+            toggle.dispatchClick()
+            runCurrent()
+            layout.endAsideMinimized shouldBe false
+            aside.hasAttribute("data-minimized") shouldBe false
+            aside.hasAttribute("inert") shouldBe false
+            layout.element.hasAttribute("data-minimized-end") shouldBe false
+
+            layout.element.dispatchEvent(
+                js("new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })")
+                    .unsafeCast<web.events.Event>(),
+            )
+            runCurrent()
+            layout.endAsideMinimized shouldBe true
+            changes shouldBe listOf(LayoutRegion.END to true, LayoutRegion.END to false, LayoutRegion.END to true)
+
+            testHost.removeChild("host")
         }
     }
 })

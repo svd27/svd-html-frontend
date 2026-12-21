@@ -16,6 +16,8 @@ This keeps custom components composable with built-in builders without requiring
 
 `DeckLayout` and `TabPanel` in `svd-html-components` use a component-owned panel host to isolate dynamic views from their fixed layout structure. Views are keyed dynamic children of that host, so selection only toggles the native `hidden` attribute and does not recreate inactive views. `TabPanel` keeps tab buttons in a separate managed tab-list child and synchronizes their ARIA state with the selected panel; removing a tab removes and disposes its view through the same child lifecycle.
 
+`AppLayout` and `BorderLayout` share `MinimizableRegions` from core for opt-in collapsible side asides. The controller attaches unkeyed, permanent toggle buttons and a backdrop to the layout root so render passes over the layout's keyed regions never sweep them, and observes direct children so toggles hide when an optional aside is omitted. Collapsed state is expressed with `data-minimized` / `data-minimized-*` attributes plus `inert` and `aria-hidden`, keeping stylesheets focused on semantic element and state selectors without icon-library dependencies.
+
 ## Type-ahead completion
 
 `narrowCompletionItems`, `CompletionGroup`, `NarrowedCompletion`, `CompletionMatchKind`, `CompletionSpan`, and `moveCompletionActiveIndex` live in `commonMain`. They provide deterministic case-insensitive prefix/word-start/substring/subsequence ranking, stable tie ordering, optional grouping and keywords, a result cap, and pure movement with wrapping or clamping. Keeping this logic independent of the DOM lets applications test and reuse candidate behavior on JVM as well as browser targets.
