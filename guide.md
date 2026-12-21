@@ -259,7 +259,30 @@ nav.setGroupExpanded("chat-actions", true)
 
 `AppLayout` is the core layout and provides a page root with header, start/end aside, main, and footer regions. Its optional `applayout.css` stylesheet supplies a responsive CSS Grid layout for `.applayout`; serve and link it from the host page. `BorderLayout` from `svd-html-components` provides an article with header, start/end aside, center section, and footer; `svd-layout.css` styles it along with `StackLayout`, `DeckLayout`, and `TabPanel`. Styles are not injected automatically. Keep region builder order aligned with reading and keyboard order, and provide accessible names for complementary asides.
 
-Pass `fillViewport = true` to `AppLayout` or `appLayout()` to pin the shell to `100dvh` with `overflow: hidden` (`.applayout--viewport`). The header and footer stay visible while `main` and the start/end asides get `min-height: 0; overflow-y: auto`: long forms scroll inside `main`, and chat windows with `height: 100%` can bound their own transcript scroll area. Below `48rem`, the layout returns to normal document flow so stacked single-column content is never clipped.
+Pass `fillViewport = true` to `AppLayout` or `appLayout()` to pin the shell to `100dvh` with `overflow: hidden` (`.applayout--viewport`). `BorderLayout(fillViewport = true)` (`borderlayout--viewport`) fills its parent's height with the same bounded track sizing (`minmax(0, 1fr)`, `min-height: 0`). Header and footer stay visible while `main` (in `AppLayout`), `section.center`, and the start/end asides (in `BorderLayout`) scroll independently: long forms scroll inside the center region, and chat windows with `height: 100%` can bound their own transcript scroll area. Below `48rem`, both layouts return to normal document flow so stacked single-column content is never clipped.
+
+Side asides can opt in to minimization with `startAsideMinimizable = true` or `endAsideMinimizable = true` (both default to `false`, rendering no toggle):
+
+```kotlin
+appLayout("shell", fillViewport = true) {
+    header { /* primary navigation */ }
+    main {
+        borderLayout(
+            "workspace",
+            fillViewport = true,
+            endAsideMinimizable = true,
+            endAsideLabel = "Inspector",
+            endAsideInitiallyMinimized = false,
+            onMinimizedChange = { region, minimized -> /* persist if desired */ },
+        ) {
+            center { /* scrollable form or chat surface */ }
+            endAside(ariaLabel = "Inspector") { /* scene, history, details */ }
+        }
+    }
+}
+```
+
+Each attached minimizable aside gets a floating `.region-toggle` button wired with `aria-expanded` and `aria-controls`. Collapsing sets `data-minimized`, `inert`, and `aria-hidden` on the aside and `data-minimized-start` / `data-minimized-end` on the root so the track collapses to `0`. On narrow screens (`max-width: 48rem`) a minimizable aside slides in as a drawer with a backdrop; tapping the backdrop or pressing `Escape` collapses it. `startAsideMinimized` / `endAsideMinimized` expose the current state programmatically.
 
 `Theme.mode` controls the document root theme. It defaults to `ThemeMode.SYSTEM`; `LIGHT` and `DARK` set the root `data-theme` and update `color-scheme` for stylesheets that use those conventions:
 

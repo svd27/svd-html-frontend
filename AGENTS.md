@@ -39,13 +39,16 @@ platform-neutral (JVM target must keep compiling).
 - Prefer semantic HTML structure (`header`, `nav`, `main`, `aside`, `section`,
   `article`, `footer`, `form`) and the library's layout containers
   (`AppLayout`, `BorderLayout`, `StackLayout`, `DeckLayout`) over generic `div`
-  scaffolding. Keep CSS selectors centered on semantic regions and layout
-  classes rather than deep structural overrides.
-- Layouts must handle sizing and scrolling out of the box. A viewport-filling
-  shell keeps header/footer visible while main and side regions scroll; split
-  and center layouts must bound their content track (`minmax(0, 1fr)`,
-  `min-height: 0`, `overflow: auto` on the scroll region) so consumers do not
-  have to wire up `height: 100%` / `min-height: 0` chains themselves.
+  scaffolding. Write CSS with semantic element and state selectors (`header`,
+  `aside`, `section`, `[hidden]`, `[aria-expanded]`, `[data-minimized]`);
+  introduce classes only where justified (for example the layout root or a
+  floating toggle button), never as magic utility names.
+- Layouts must handle sizing, scrolling, and desktop/mobile responsive
+  behavior out of the box. A viewport-filling shell keeps header/footer visible
+  while main and side regions scroll; split and center layouts must bound their
+  content track (`minmax(0, 1fr)`, `min-height: 0`, `overflow: auto` on the
+  scroll region) so consumers do not have to wire up `height: 100%` /
+  `min-height: 0` chains or per-screen layout media queries themselves.
 - When a consumer needs a layout behavior the library lacks (such as a
   bounded split view with a pinned footer/composer), extend the library
   component and its stylesheet instead of relying on consumer-side
