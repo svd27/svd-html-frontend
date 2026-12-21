@@ -15,11 +15,14 @@ import web.events.Event
 import web.events.EventType
 import web.html.HTMLElement
 import web.input.InputEvent
+import web.input.InputEventInit
 import web.keyboard.KeyboardEvent
+import kotlin.js.js
 import kotlin.js.toJsString
 import kotlin.js.unsafeCast
 
 private val syntheticInputEventType = "input".toJsString().unsafeCast<EventType<InputEvent>>()
+private fun syntheticInputEventInit(): InputEventInit = js("({ bubbles: true, composed: true })")
 
 /** Connects one text control to a [CommandRegistry] and the core managed completion popup. */
 class CommandInputBinding<C> internal constructor(
@@ -64,6 +67,7 @@ class CommandInputBinding<C> internal constructor(
     }
 
     internal fun handleKeyDown(event: Event) {
+        if (event.defaultPrevented) return
         val keyboardEvent = event.unsafeCast<KeyboardEvent>()
         if (keyboardEvent.isComposing) return
 
@@ -106,9 +110,11 @@ class CommandInputBinding<C> internal constructor(
         return interception
     }
 
-    internal fun interceptCurrentValue(): SubmitInterception<C> = registry.interceptSubmit(control.value())
+    /** Parses the control's current value without executing it; use with [dispatchSubmit] when [interceptFormSubmit] is false. */
+    fun interceptCurrentValue(): SubmitInterception<C> = registry.interceptSubmit(control.value())
 
-    internal suspend fun dispatchSubmit(interception: SubmitInterception<C>) {
+    /** Dispatches an interception from [interceptCurrentValue] to command handlers or the pass-through listener. */
+    suspend fun dispatchSubmit(interception: SubmitInterception<C>) {
         when (interception) {
             is SubmitInterception.Handled -> {
                 onCommandEvent(CommandEvent.Submitted(interception.command, interception.arguments))
@@ -164,7 +170,9 @@ private fun commandTextControl(input: Input): CommandTextControl {
         getSelectionStart = { input.element.selectionStart },
         getSelectionEnd = { input.element.selectionEnd },
         setSelection = input.element::setSelectionRange,
-        dispatchInputEvent = { input.element.dispatchEvent(InputEvent(syntheticInputEventType)) },
+        dispatchInputEvent = {
+        input.element.dispatchEvent(InputEvent(syntheticInputEventType, syntheticInputEventInit()))
+    },
     )
 }
 
@@ -182,10 +190,16 @@ private fun commandTextControl(textArea: TextArea) = CommandTextControl(
     getSelectionStart = { textArea.element.selectionStart },
     getSelectionEnd = { textArea.element.selectionEnd },
     setSelection = textArea.element::setSelectionRange,
-    dispatchInputEvent = { textArea.element.dispatchEvent(InputEvent(syntheticInputEventType)) },
+    dispatchInputEvent = {
+        textArea.element.dispatchEvent(InputEvent(syntheticInputEventType, syntheticInputEventInit()))
+    },
 )
 
-/** Attaches completion and command handling to an existing input without taking over its value binding. */
+/**
+ * Attaches completion and command handling to an existing input without taking over its value binding.
+ * Set [interceptFormSubmit] to `false` when the host already owns the form's `submit` event and routes
+ * submissions through [CommandInputBinding.interceptCurrentValue] and [CommandInputBinding.dispatchSubmit].
+ */
 fun <E : HTMLElement, C> Container<E>.commandInput(
     id: String,
     input: Input,
@@ -193,6 +207,8 @@ fun <E : HTMLElement, C> Container<E>.commandInput(
     context: () -> C,
     platform: KeymapPlatform,
     keymaps: KeymapRegistry = KeymapRegistry(),
+    maxResults: Int = 10,
+    interceptFormSubmit: Boolean = true,
     onEvent: (CommandEvent) -> Unit,
 ): CommandInputBinding<C> {
     val binding = CommandInputBinding(commandTextControl(input), registry, context, platform, keymaps, onEvent)
@@ -204,16 +220,22 @@ fun <E : HTMLElement, C> Container<E>.commandInput(
         keyOf = CommandCompletion::key,
         labelOf = CommandCompletion::label,
         groupOf = CommandCompletion::group,
+        descriptionOf = CommandCompletion::description,
         keywordsOf = CommandCompletion::keywords,
+        maxResults = maxResults,
         onSelect = binding::complete,
     )
     binding.attachPopup(popup)
     registerCommandInputEvents(input, binding)
-    registerCommandSubmitHandler(binding)
+    if (interceptFormSubmit) registerCommandSubmitHandler(binding)
     return binding
 }
 
-/** Attaches completion and command handling to an existing textarea without taking over its value binding. */
+/**
+ * Attaches completion and command handling to an existing textarea without taking over its value binding.
+ * Set [interceptFormSubmit] to `false` when the host already owns the form's `submit` event and routes
+ * submissions through [CommandInputBinding.interceptCurrentValue] and [CommandInputBinding.dispatchSubmit].
+ */
 fun <E : HTMLElement, C> Container<E>.commandInput(
     id: String,
     input: TextArea,
@@ -221,6 +243,8 @@ fun <E : HTMLElement, C> Container<E>.commandInput(
     context: () -> C,
     platform: KeymapPlatform,
     keymaps: KeymapRegistry = KeymapRegistry(),
+    maxResults: Int = 10,
+    interceptFormSubmit: Boolean = true,
     onEvent: (CommandEvent) -> Unit,
 ): CommandInputBinding<C> {
     val binding = CommandInputBinding(commandTextControl(input), registry, context, platform, keymaps, onEvent)
@@ -232,12 +256,14 @@ fun <E : HTMLElement, C> Container<E>.commandInput(
         keyOf = CommandCompletion::key,
         labelOf = CommandCompletion::label,
         groupOf = CommandCompletion::group,
+        descriptionOf = CommandCompletion::description,
         keywordsOf = CommandCompletion::keywords,
+        maxResults = maxResults,
         onSelect = binding::complete,
     )
     binding.attachPopup(popup)
     registerCommandInputEvents(input, binding)
-    registerCommandSubmitHandler(binding)
+    if (interceptFormSubmit) registerCommandSubmitHandler(binding)
     return binding
 }
 

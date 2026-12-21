@@ -51,6 +51,7 @@ internal data class CompletionPopupConfiguration<T>(
     val keyOf: (T) -> String,
     val labelOf: (T) -> String,
     val groupOf: (T) -> String?,
+    val descriptionOf: (T) -> String?,
     val keywordsOf: (T) -> Iterable<String>,
     val maxResults: Int,
     val wrapNavigation: Boolean,
@@ -79,6 +80,8 @@ class CompletionPopup<T> internal constructor(
         get() = configuration.labelOf
     private val groupOf: (T) -> String?
         get() = configuration.groupOf
+    private val descriptionOf: (T) -> String?
+        get() = configuration.descriptionOf
     private val keywordsOf: (T) -> Iterable<String>
         get() = configuration.keywordsOf
     private val maxResults: Int
@@ -325,7 +328,15 @@ class CompletionPopup<T> internal constructor(
             element.setAttribute("role", "option")
             element.setAttribute("aria-selected", (index == activeIndex).toString())
             element.setAttribute("style", optionStyle(index == activeIndex))
-            +result.label
+            span("$id-option-label-$index") {
+                +result.label
+            }
+            descriptionOf(result.item)?.takeIf(String::isNotBlank)?.let { description ->
+                span("$id-option-description-$index") {
+                    element.setAttribute("style", optionDescriptionStyle)
+                    +description
+                }
+            }
             observeOption(element, "pointerenter") {
                 if (activeIndex != index) {
                     activeIndex = index
@@ -471,6 +482,9 @@ class CompletionPopup<T> internal constructor(
     private val groupLabelStyle = "box-sizing:border-box; padding:.45rem .8rem .25rem; " +
         "font-size:.75rem; font-weight:650; opacity:.72;"
 
+    private val optionDescriptionStyle = "margin-left:auto; padding-left:1rem; font-size:.8rem; " +
+        "opacity:.72; text-align:right; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"
+
     private fun optionStyle(selected: Boolean): String = "display:flex; align-items:center; box-sizing:border-box; " +
         "min-height:44px; padding:.6rem .8rem; cursor:pointer; touch-action:manipulation; " +
         if (selected) "background:Highlight; color:HighlightText;" else "background:transparent; color:inherit;"
@@ -499,6 +513,7 @@ fun <E : HTMLElement, T : Any> Container<E>.completionPopup(
     keyOf: (T) -> String,
     labelOf: (T) -> String,
     groupOf: (T) -> String? = { null },
+    descriptionOf: (T) -> String? = { null },
     keywordsOf: (T) -> Iterable<String> = { emptyList() },
     maxResults: Int = 10,
     wrapNavigation: Boolean = true,
@@ -511,6 +526,7 @@ fun <E : HTMLElement, T : Any> Container<E>.completionPopup(
     keyOf,
     labelOf,
     groupOf,
+    descriptionOf,
     keywordsOf,
     maxResults,
     wrapNavigation,
@@ -526,6 +542,7 @@ fun <E : HTMLElement, T : Any> Container<E>.completionPopup(
     keyOf: (T) -> String,
     labelOf: (T) -> String,
     groupOf: (T) -> String? = { null },
+    descriptionOf: (T) -> String? = { null },
     keywordsOf: (T) -> Iterable<String> = { emptyList() },
     maxResults: Int = 10,
     wrapNavigation: Boolean = true,
@@ -538,6 +555,7 @@ fun <E : HTMLElement, T : Any> Container<E>.completionPopup(
     keyOf,
     labelOf,
     groupOf,
+    descriptionOf,
     keywordsOf,
     maxResults,
     wrapNavigation,
@@ -552,6 +570,7 @@ private fun <E : HTMLElement, T : Any> Container<E>.addCompletionPopup(
     keyOf: (T) -> String,
     labelOf: (T) -> String,
     groupOf: (T) -> String?,
+    descriptionOf: (T) -> String?,
     keywordsOf: (T) -> Iterable<String>,
     maxResults: Int,
     wrapNavigation: Boolean,
@@ -564,6 +583,7 @@ private fun <E : HTMLElement, T : Any> Container<E>.addCompletionPopup(
         keyOf = keyOf,
         labelOf = labelOf,
         groupOf = groupOf,
+        descriptionOf = descriptionOf,
         keywordsOf = keywordsOf,
         maxResults = maxResults,
         wrapNavigation = wrapNavigation,

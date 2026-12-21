@@ -163,7 +163,9 @@ class CommandRegistry<C> {
                 text.indexOf(delimiter, prefixEnd).let { it in prefixEnd until caret }
             } ?: false
             if (anchored && !isClosed) matches += TriggerMatch(index, prefixEnd)
-            index = text.lastIndexOf(trigger.prefix, index - 1)
+            // Stop at index 0: JS String.lastIndexOf clamps a negative fromIndex to 0 and can
+            // return 0 again, which would loop forever on a prefix match at the start of input.
+            index = if (index == 0) -1 else text.lastIndexOf(trigger.prefix, index - 1)
         }
         return matches
     }

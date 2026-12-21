@@ -14,7 +14,11 @@ import svd.ui.html.containers.Div
 import svd.ui.html.containers.textArea
 import svd.ui.html.containers.textInput
 import web.dom.document
+import web.events.Event
 import web.html.HTMLDivElement
+import kotlin.js.js
+
+private fun enterKeyEvent(): Event = js("new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })")
 
 private class CommandTestHost : CustomContainer<HTMLDivElement>(Tag.Div) {
     fun provideScope(scope: CoroutineScope) = provideComponentCoroutineScope(scope)
@@ -132,6 +136,48 @@ class CommandInputBindingTest : FunSpec({
             val passThrough = binding.submit("ordinary prose")
             passThrough shouldBe SubmitInterception.PassThrough("ordinary prose")
             events.last() shouldBe CommandEvent.PassThrough("ordinary prose")
+        } finally {
+            host.removeChild("test-root")
+            document.body.removeChild(host.element)
+            scope.cancel()
+        }
+    }
+
+    test("respects a host-owned submit handler and ignores keydowns already consumed by the popup") {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val host = CommandTestHost()
+        host.provideScope(scope)
+        val root = Div()
+        host.addChild("test-root", root)
+        val input = root.textArea("host-owned-input")
+        val keyCommands = mutableListOf<String>()
+        val registry = CommandRegistry<Unit>()
+            .registerTrigger(CommandTrigger("slash", "/", TriggerAnchor.START_OF_INPUT))
+            .registerCommand(Command(name = "retry", execute = { _, _ -> }))
+        val binding = root.commandInput(
+            id = "host-owned-commands",
+            input = input,
+            registry = registry,
+            context = {},
+            platform = KeymapPlatform.WINDOWS,
+            keymaps = KeymapRegistry().register(KeymapBinding("submit", listOf(KeyStroke("Enter")))),
+            interceptFormSubmit = false,
+            onEvent = { event -> if (event is CommandEvent.KeyCommand) keyCommands += event.id },
+        )
+        document.body.appendChild(host.element)
+
+        try {
+            val consumedEnter = enterKeyEvent()
+            consumedEnter.preventDefault()
+            input.element.dispatchEvent(consumedEnter)
+            keyCommands shouldBe emptyList()
+
+            input.element.dispatchEvent(enterKeyEvent())
+            keyCommands shouldBe listOf("submit")
+
+            input.value = "/retry"
+            val interception = binding.interceptCurrentValue()
+            (interception is SubmitInterception.Handled) shouldBe true
         } finally {
             host.removeChild("test-root")
             document.body.removeChild(host.element)
