@@ -34,7 +34,7 @@ data class KeyInput(
     val shift: Boolean = false,
 )
 
-data class KeymapBinding(val id: String, val sequence: List<KeyStroke>) {
+data class KeymapBinding(val id: String, val sequence: List<KeyStroke>, val summary: String = "") {
     init {
         require(id.isNotBlank()) { "A keymap binding ID cannot be blank" }
         require(sequence.isNotEmpty()) { "A keymap sequence cannot be empty" }
@@ -75,6 +75,10 @@ private fun KeyStroke.normalized(platform: KeymapPlatform): KeyStroke {
 class KeymapRegistry {
     private val bindings = linkedMapOf<String, KeymapBinding>()
     private var pending = emptyList<KeyStroke>()
+
+    /** Snapshot of registered interactions in their declaration order. */
+    val registeredBindings: List<KeymapBinding>
+        get() = bindings.values.toList()
 
     fun register(binding: KeymapBinding): KeymapRegistry {
         pending = emptyList()

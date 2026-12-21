@@ -55,6 +55,89 @@ data class CommandCompletionSession(
     val isArgument: Boolean = false,
 )
 
+/** A registered command included in generated command help. */
+data class CommandHelpEntry(
+    val triggerId: String,
+    val triggerPrefix: String?,
+    val name: String,
+    val aliases: List<String>,
+    val argumentPlaceholder: String?,
+    val summary: String,
+) {
+    /** Formats this command's invocation, including its argument placeholder when present. */
+    fun usage(): String = buildString {
+        append(triggerPrefix ?: "[$triggerId] ")
+        append(name)
+        argumentPlaceholder?.let { append(' ').append(it) }
+    }
+}
+
+/** A registered keyboard interaction included in generated command help. */
+data class InteractionHelpEntry(
+    val id: String,
+    val sequence: List<KeyStroke>,
+    val summary: String,
+)
+
+/** Dynamic help derived from the commands and keyboard interactions registered by the host. */
+data class CommandHelp(
+    val commands: List<CommandHelpEntry>,
+    val interactions: List<InteractionHelpEntry>,
+) {
+    /** Renders the help content using the host platform's primary modifier convention. */
+    fun toText(platform: KeymapPlatform): String = buildString {
+        appendLine("Commands")
+        if (commands.isEmpty()) {
+            appendLine("  No commands are registered.")
+        } else {
+            commands.forEach { command ->
+                append("  ").append(command.usage())
+                if (command.aliases.isNotEmpty()) {
+                    append(" (aliases: ")
+                    append(command.aliases.joinToString { alias ->
+                        (command.triggerPrefix ?: "[${command.triggerId}] ") + alias
+                    })
+                    append(')')
+                }
+                if (command.summary.isNotBlank()) append(" — ").append(command.summary)
+                appendLine()
+            }
+        }
+
+        appendLine()
+        appendLine("Keyboard interactions")
+        if (interactions.isEmpty()) {
+            appendLine("  No keyboard interactions are registered.")
+        } else {
+            interactions.forEach { interaction ->
+                append("  ")
+                append(interaction.sequence.joinToString(", then ") { it.toText(platform) })
+                append(" — ").append(interaction.summary.ifBlank { interaction.id })
+                appendLine()
+            }
+        }
+        append("  Completion suggestions: ArrowUp/ArrowDown navigate; Enter or Tab accepts; Escape dismisses.")
+    }
+}
+
+private fun KeyStroke.toText(platform: KeymapPlatform): String {
+    val modifierLabels = buildList {
+        if (KeyModifier.CTRL in modifiers) add("Ctrl")
+        if (KeyModifier.META in modifiers) add(if (platform == KeymapPlatform.MACOS) "⌘" else "Meta")
+        if (KeyModifier.ALT in modifiers) add("Alt")
+        if (KeyModifier.SHIFT in modifiers) add("Shift")
+        if (KeyModifier.PRIMARY in modifiers) add(if (platform == KeymapPlatform.MACOS) "⌘" else "Ctrl")
+    }
+    val keyLabel = when (key.lowercase()) {
+        "arrowup" -> "ArrowUp"
+        "arrowdown" -> "ArrowDown"
+        "arrowleft" -> "ArrowLeft"
+        "arrowright" -> "ArrowRight"
+        else -> key
+    }
+    return (modifierLabels + keyLabel).joinToString("+")
+}
+
 /** Request passed to a trigger's candidate provider for each active caret session. */
 data class CompletionRequest(val session: CommandCompletionSession)
 
@@ -88,6 +171,7 @@ sealed interface CommandEvent {
     data class Completed(val triggerId: String, val completion: CommandCompletion, val text: String) : CommandEvent
     data class CompletionSessionChanged(val session: CommandCompletionSession?) : CommandEvent
     data class Submitted(val command: Command<*>, val arguments: List<String>) : CommandEvent
+    data class HelpRequested(val help: CommandHelp) : CommandEvent
     data class KeyCommand(val id: String) : CommandEvent
     data class PassThrough(val text: String) : CommandEvent
 }
@@ -111,6 +195,8 @@ data class Command<C>(
 
 /** Submission result that preserves the user's original text unless a registered command matched. */
 sealed interface SubmitInterception<out C> {
+    data class HelpRequested(val originalText: String) : SubmitInterception<Nothing>
+
     data class Handled<C>(
         val command: Command<C>,
         val arguments: List<String>,

@@ -4,6 +4,7 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
@@ -24,6 +25,18 @@ class CommandRegistryTest : FunSpec({
         registry.activeCompletion("pick [Lara] now", 11, 11) shouldBe null
         registry.activeCompletion("pick [Lar", 9, 9)?.span?.query shouldBe "Lar"
         registry.activeCompletion("pick [Lar", 9, 7) shouldBe null
+    }
+
+    test("terminates when the trigger prefix opens the input") {
+        val registry = CommandRegistry<Unit>()
+            .registerTrigger(CommandTrigger("entity", "[", TriggerAnchor.ANYWHERE, "]"))
+            .registerTrigger(CommandTrigger("slash", "/", TriggerAnchor.START_OF_INPUT))
+
+        // Regression: on JS, String.lastIndexOf(prefix, -1) clamps to 0 and returns 0 again,
+        // so scanning past a match at index 0 must stop instead of looping forever.
+        registry.activeCompletion("[Travel Cloak", 13, 13)?.span?.query shouldBe "Travel Cloak"
+        registry.activeCompletion("[closed] trailing", 17, 17) shouldBe null
+        registry.activeCompletion("/retry later", 12, 12)?.trigger?.id shouldBe "slash"
     }
 
     test("prefers the latest valid trigger and returns a half-open range") {
@@ -122,6 +135,61 @@ class CommandRegistryTest : FunSpec({
         registry.interceptSubmit("ordinary prose\n/ooc hello") shouldBe
             SubmitInterception.PassThrough("ordinary prose\n/ooc hello")
         registry.interceptSubmit("/ooc \"unfinished") shouldBe SubmitInterception.PassThrough("/ooc \"unfinished")
+    }
+
+    test("builds help from registered commands and keyboard interactions") {
+        val registry = CommandRegistry<Unit>()
+            .registerTrigger(CommandTrigger("slash", "/", TriggerAnchor.START_OF_INPUT))
+            .registerCommand(
+                Command(
+                    name = "ooc",
+                    aliases = setOf("aside"),
+                    summary = "Send out-of-character text",
+                    argumentPlaceholder = "<text>",
+                    execute = { _, _ -> },
+                ),
+            )
+        val keymaps = KeymapRegistry().register(
+            KeymapBinding(
+                "send",
+                listOf(KeyStroke("Enter", setOf(KeyModifier.PRIMARY))),
+                summary = "Send the current message",
+            ),
+        )
+
+        val help = registry.help(keymaps)
+        val text = help.toText(KeymapPlatform.WINDOWS)
+
+        help.commands.map { it.name } shouldContainExactly listOf("help", "ooc")
+        help.commands.last().aliases shouldContainExactly listOf("aside")
+        text shouldContain "/ooc <text> (aliases: /aside) — Send out-of-character text"
+        text shouldContain "Ctrl+Enter — Send the current message"
+        text shouldContain "ArrowUp/ArrowDown navigate"
+        help.toText(KeymapPlatform.MACOS) shouldContain "⌘+Enter — Send the current message"
+    }
+
+    test("offers and intercepts the built-in slash help command") {
+        val registry = CommandRegistry<Unit>()
+            .registerTrigger(CommandTrigger("slash", "/"))
+            .registerCommand(Command("retry", summary = "Retry the last response", execute = { _, _ -> }))
+        val session = registry.activeCompletion("/", 1, 1)!!
+
+        registry.completionCandidates(session).first().first().key shouldBe "help"
+        registry.interceptSubmit("/help") shouldBe SubmitInterception.HelpRequested("/help")
+        registry.interceptSubmit("ordinary /help") shouldBe SubmitInterception.PassThrough("ordinary /help")
+    }
+
+    test("keeps built-in help available with a custom slash completion provider") {
+        val registry = CommandRegistry<Unit>().registerTrigger(
+            CommandTrigger("slash", "/"),
+            CompletionProvider.synchronous {
+                listOf(CommandCompletion("custom", "custom"))
+            },
+        )
+        val session = registry.activeCompletion("/", 1, 1)!!
+
+        registry.completionCandidates(session).first().map { it.key } shouldContainExactly
+            listOf("help", "custom")
     }
 
     test("registers unique command names and removes aliases together") {

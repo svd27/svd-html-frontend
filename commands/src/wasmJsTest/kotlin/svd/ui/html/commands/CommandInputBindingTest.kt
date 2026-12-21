@@ -3,6 +3,7 @@ package svd.ui.html.commands
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -136,6 +137,59 @@ class CommandInputBindingTest : FunSpec({
             val passThrough = binding.submit("ordinary prose")
             passThrough shouldBe SubmitInterception.PassThrough("ordinary prose")
             events.last() shouldBe CommandEvent.PassThrough("ordinary prose")
+        } finally {
+            host.removeChild("test-root")
+            document.body.removeChild(host.element)
+            scope.cancel()
+        }
+    }
+
+    test("dispatches dynamic help for registered commands and keyboard interactions") {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val host = CommandTestHost()
+        host.provideScope(scope)
+        val root = Div()
+        host.addChild("test-root", root)
+        val input = root.textInput("help-input")
+        val events = mutableListOf<CommandEvent>()
+        val registry = CommandRegistry<Unit>()
+            .registerTrigger(CommandTrigger("slash", "/"))
+            .registerCommand(
+                Command(
+                    name = "retry",
+                    aliases = setOf("again"),
+                    summary = "Retry the last response",
+                    execute = { _, _ -> },
+                ),
+            )
+        val keymaps = KeymapRegistry().register(
+            KeymapBinding("send", listOf(KeyStroke("Enter")), summary = "Send the current message"),
+        )
+        val binding = root.commandInput(
+            id = "help-command",
+            input = input,
+            registry = registry,
+            context = {},
+            platform = KeymapPlatform.WINDOWS,
+            keymaps = keymaps,
+            onEvent = events::add,
+        )
+        document.body.appendChild(host.element)
+
+        try {
+            input.value = "/"
+            input.element.setSelectionRange(1, 1)
+            binding.refreshCompletion()
+            val options = root.element.querySelectorAll("[role='option']")
+            options.length shouldBe 2
+            options.item(0)?.textContent shouldBe "help"
+            options.item(1)?.textContent shouldBe "retry"
+
+            binding.submit("/help") shouldBe SubmitInterception.HelpRequested("/help")
+            val help = events.filterIsInstance<CommandEvent.HelpRequested>().single()
+                .help.toText(KeymapPlatform.WINDOWS)
+            help shouldContain "/retry (aliases: /again) — Retry the last response"
+            help shouldContain "Enter — Send the current message"
         } finally {
             host.removeChild("test-root")
             document.body.removeChild(host.element)

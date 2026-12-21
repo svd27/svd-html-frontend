@@ -120,6 +120,7 @@ class CommandInputBinding<C> internal constructor(
     /** Dispatches an interception from [interceptCurrentValue] to command handlers or the pass-through listener. */
     suspend fun dispatchSubmit(interception: SubmitInterception<C>) {
         when (interception) {
+            is SubmitInterception.HelpRequested -> onCommandEvent(CommandEvent.HelpRequested(registry.help(keymaps)))
             is SubmitInterception.Handled -> {
                 onCommandEvent(CommandEvent.Submitted(interception.command, interception.arguments))
                 registry.execute(interception, context())
