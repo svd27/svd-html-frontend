@@ -48,9 +48,10 @@ sealed interface KeymapDispatch {
 
 /** Returns true when this keystroke matches [input] after resolving [KeyModifier.PRIMARY] for [platform]. */
 fun KeyStroke.matches(input: KeyInput, platform: KeymapPlatform): Boolean =
-    normalized(platform) == input.toStroke()
+    input.toStroke()?.let { normalized(platform) == it } ?: false
 
-private fun KeyInput.toStroke(): KeyStroke {
+private fun KeyInput.toStroke(): KeyStroke? {
+    if (key.isBlank()) return null
     val modifiers = buildSet {
         if (ctrl) add(KeyModifier.CTRL)
         if (meta) add(KeyModifier.META)
@@ -93,7 +94,7 @@ class KeymapRegistry {
 
     /** Returns null for an unbound stroke, [KeymapDispatch.Pending] for a sequence prefix, or its action. */
     fun dispatch(input: KeyInput, platform: KeymapPlatform): KeymapDispatch? {
-        val actual = input.toStroke()
+        val actual = input.toStroke() ?: return null
         val attempted = pending + actual
         val matching = bindings.values.filter { binding ->
             binding.sequence.size >= attempted.size && binding.sequence.take(attempted.size)

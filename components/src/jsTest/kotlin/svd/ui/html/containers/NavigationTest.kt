@@ -142,6 +142,16 @@ class NavigationTest : FunSpec({
             toggle.getAttribute("aria-expanded") shouldBe "true"
             submenu.hasAttribute("hidden") shouldBe false
 
+            submenu.querySelector("button#new-chat")!!.dispatchClick()
+            runCurrent()
+            navigation.isGroupExpanded("chat-actions") shouldBe false
+            toggle.getAttribute("aria-expanded") shouldBe "false"
+            submenu.hasAttribute("hidden") shouldBe true
+
+            toggle.dispatchClick()
+            runCurrent()
+            navigation.isGroupExpanded("chat-actions") shouldBe true
+
             navigation.setGroupExpanded("chat-actions", false)
             navigation.isGroupExpanded("chat-actions") shouldBe false
             toggle.getAttribute("aria-expanded") shouldBe "false"

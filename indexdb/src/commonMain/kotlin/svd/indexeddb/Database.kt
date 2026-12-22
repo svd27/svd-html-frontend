@@ -36,6 +36,8 @@ interface StoreScope {
     /** Stores [value] under an explicit out-of-line key. */
     suspend fun put(key: Key, value: JsonObject): Key
     suspend fun get(key: Key): JsonObject?
+    /** Reads one string field without serializing the rest of the stored record. */
+    suspend fun getStringField(key: Key, field: String): String?
     suspend fun delete(key: Key)
     suspend fun count(range: KeyRange? = null): Int
 
@@ -59,6 +61,9 @@ interface IndexScope {
      * Emits matching entries, buffering rows while a collector suspends so the browser transaction stays active.
      */
     fun entries(range: KeyRange? = null, direction: Direction = Direction.NEXT): Flow<CursorEntry>
+
+    /** Emits one string field per matching row without serializing each full record. */
+    fun stringFieldValues(field: String, range: KeyRange? = null, direction: Direction = Direction.NEXT): Flow<String?>
 }
 
 /** One schema upgrade step, applied when the stored version is [fromVersion]. */

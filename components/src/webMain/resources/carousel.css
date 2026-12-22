@@ -13,6 +13,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    flex: 0 0 2rem;
     width: 2rem;
     height: 2rem;
     padding: 0;
