@@ -20,6 +20,8 @@ data class NavigationItem<Key : Any>(
  * group must contain exactly one navigation item and custom content, and its [expansionKey] must
  * be unique within its navigation. [expansionHandle] renders custom disclosure content; the
  * keyboard-operable disclosure handle's `data-expanded` attribute can style its open and closed states.
+ * A click collapses the group only when its target is inside an element marked `data-navigation-action`;
+ * settings controls and their `change` events leave the group open.
  */
 data class NavigationGroup<Key : Any>(
     val items: List<NavigationItem<Key>> = emptyList(),
@@ -208,8 +210,12 @@ class Navigation<Key : Any> internal constructor(
                                 li(id = "content") { requireNotNull(group.content).invoke(this) }
                             }
                             submenuContainer.onEvent {
-                                click { setGroupExpanded(expansionKey, false) }
-                                change { setGroupExpanded(expansionKey, false) }
+                                click { event ->
+                                    val target = event.target?.unsafeCast<HTMLElement>()
+                                    if (target?.closest("[data-navigation-action]") != null) {
+                                        setGroupExpanded(expansionKey, false)
+                                    }
+                                }
                             }
                             groupSubmenus[expansionKey] = submenuContainer.element
                         }

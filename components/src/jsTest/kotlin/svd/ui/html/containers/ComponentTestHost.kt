@@ -2,6 +2,7 @@
 
 package svd.ui.html.containers
 
+import kotlin.js.js
 import kotlin.js.toJsString
 import kotlin.js.unsafeCast
 import kotlinx.coroutines.CoroutineScope
@@ -10,9 +11,12 @@ import kotlinx.coroutines.SupervisorJob
 import svd.ui.html.Tag
 import web.dom.Element
 import web.events.Event
+import web.events.EventInit
 import web.events.EventType
 import web.html.HTMLDivElement
 import web.html.HTMLElement
+
+private fun syntheticEventInit(): EventInit = js("({ bubbles: true })")
 
 internal class ComponentTestHost(parentScope: CoroutineScope) : CustomContainer<HTMLDivElement>(Tag.Div) {
     private val hostJob = SupervisorJob()
@@ -25,5 +29,12 @@ internal class ComponentTestHost(parentScope: CoroutineScope) : CustomContainer<
 }
 
 internal fun Element.dispatchClick() {
-    unsafeCast<HTMLElement>().dispatchEvent(Event("click".toJsString().unsafeCast<EventType<Event>>()))
+    dispatchDomEvent("click")
+}
+
+internal fun Element.dispatchDomEvent(type: String) {
+    val eventType = type.toJsString().unsafeCast<EventType<Event>>()
+    val event = Event(eventType, syntheticEventInit())
+    check(event.bubbles)
+    unsafeCast<HTMLElement>().dispatchEvent(event)
 }

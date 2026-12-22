@@ -4,6 +4,7 @@ package svd.ui.html.containers
 
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
+import io.kotest.core.test.testCoroutineScheduler
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -94,8 +95,8 @@ class NavigationTest : FunSpec({
         }
     }
 
-    test("keeps a navigation link separate from its expandable action submenu") {
-        runTest {
+    test("keeps a navigation link separate from its expandable action submenu")
+        .config(coroutineTestScope = true) {
             val root = Div()
             val host = ComponentTestHost(this)
             host.addChild("root", root)
@@ -105,7 +106,17 @@ class NavigationTest : FunSpec({
                 groups = listOf(
                     NavigationGroup(
                         items = listOf(NavigationItem("chat", "Chat", "#chat")),
-                        content = { button(id = "new-chat") { +"New chat" } },
+                        content = {
+                            button(id = "new-chat") {
+                                element.setAttribute("id", "new-chat")
+                                element.setAttribute("data-navigation-action", "")
+                                +"New chat"
+                            }
+                            button(id = "settings-action") {
+                                element.setAttribute("id", "settings-action")
+                                +"Settings"
+                            }
+                        },
                         expansionKey = "chat-actions",
                         expandable = true,
                         initiallyExpanded = false,
@@ -132,24 +143,32 @@ class NavigationTest : FunSpec({
             submenu.querySelector("button#new-chat")?.textContent shouldBe "New chat"
 
             chatLink.dispatchClick()
-            runCurrent()
+            testCoroutineScheduler.runCurrent()
             navigated shouldBe listOf("chat")
             navigation.isGroupExpanded("chat-actions") shouldBe false
 
             toggle.dispatchClick()
-            runCurrent()
+            testCoroutineScheduler.runCurrent()
             navigation.isGroupExpanded("chat-actions") shouldBe true
             toggle.getAttribute("aria-expanded") shouldBe "true"
             submenu.hasAttribute("hidden") shouldBe false
 
+            val settingsAction = submenu.querySelector("button#settings-action")!!
+            settingsAction.dispatchClick()
+            testCoroutineScheduler.runCurrent()
+            navigation.isGroupExpanded("chat-actions") shouldBe true
+            settingsAction.dispatchDomEvent("change")
+            testCoroutineScheduler.runCurrent()
+            navigation.isGroupExpanded("chat-actions") shouldBe true
+
             submenu.querySelector("button#new-chat")!!.dispatchClick()
-            runCurrent()
+            testCoroutineScheduler.runCurrent()
             navigation.isGroupExpanded("chat-actions") shouldBe false
             toggle.getAttribute("aria-expanded") shouldBe "false"
             submenu.hasAttribute("hidden") shouldBe true
 
             toggle.dispatchClick()
-            runCurrent()
+            testCoroutineScheduler.runCurrent()
             navigation.isGroupExpanded("chat-actions") shouldBe true
 
             navigation.setGroupExpanded("chat-actions", false)
@@ -159,8 +178,8 @@ class NavigationTest : FunSpec({
             submenu.hasAttribute("hidden") shouldBe true
 
             host.removeChild("root")
-        }
     }
+
 
     test("renders grouped links and custom controls in separate list groups") {
         runTest {
