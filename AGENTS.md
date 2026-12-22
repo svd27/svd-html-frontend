@@ -41,8 +41,23 @@ platform-neutral (JVM target must keep compiling).
   (`AppLayout`, `BorderLayout`, `StackLayout`, `DeckLayout`) over generic `div`
   scaffolding. Write CSS with semantic element and state selectors (`header`,
   `aside`, `section`, `[hidden]`, `[aria-expanded]`, `[data-minimized]`);
-  introduce classes only where justified (for example the layout root or a
-  floating toggle button), never as magic utility names.
+  introduce classes where justified (for example the layout root or a
+  floating toggle button).
+
+## Component and CSS conventions
+
+- Reusable components (cards, carousels, selects, editors) are shared
+  building blocks: one implementation, variant-driven rendering. Consumers
+  assemble them instead of forking per screen; specialize via props/slots
+  rather than copies.
+- Classing convention: semantic multi-class names describing entity and role
+  (`card character`, `carousel image`, `editor section`), with state and
+  modifiers as additional classes (`is-expanded`, `is-active`). Utility or
+  "magic" classes are permitted, but weigh them against a semantic hook
+  first — consumers theme and restyle against semantic classes, so anything
+  a consumer would reasonably want to target gets one. Keep a
+  component's styling in its stylesheet against these hooks instead of
+  inline styles where theming matters.
 - Layouts must handle sizing, scrolling, and desktop/mobile responsive
   behavior out of the box. A viewport-filling shell keeps header/footer visible
   while main and side regions scroll; split and center layouts must bound their
