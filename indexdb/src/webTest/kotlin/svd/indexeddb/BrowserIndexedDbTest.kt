@@ -78,6 +78,51 @@ class BrowserIndexedDbTest : FunSpec({
         }
     }
 
+    test("reads selected string fields without converting complete indexed records") {
+        val name = uniqueDatabaseName()
+        var database: Database? = null
+
+        try {
+            val openedDatabase = BrowserIndexedDb.open(
+                DatabaseSchema(
+                    name = name,
+                    version = 1,
+                    stores = listOf(
+                        ObjectStoreSchema(
+                            name = "assets",
+                            keyPath = "id",
+                            indexes = listOf(IndexSchema("byOwner", KeyPath.Field("ownerUserId"))),
+                        ),
+                    ),
+                ),
+            )
+            database = openedDatabase
+            val metadata = "{\"assetId\":\"asset-1\"}"
+            val imageDataUrl = "x".repeat(100_000)
+            openedDatabase.readWrite("assets") {
+                store("assets").put(
+                    buildJsonObject {
+                        put("id", "asset-1")
+                        put("ownerUserId", "user-a")
+                        put("metadata", metadata)
+                        put("imageDataUrl", imageDataUrl)
+                    },
+                )
+            }
+
+            openedDatabase.readOnly("assets") {
+                store("assets").getStringField(Key.Str("asset-1"), "imageDataUrl") shouldBe imageDataUrl
+                store("assets").getStringField(Key.Str("asset-1"), "missing") shouldBe null
+                store("assets").index("byOwner")
+                    .stringFieldValues("metadata", KeyRange.Only(Key.Str("user-a"))).toList() shouldBe
+                    listOf(metadata)
+            }
+        } finally {
+            database?.close()
+            deleteNativeDatabase(name)
+        }
+    }
+
     test("supports CRUD, counts, multi-store transactions, and rollback") {
         val name = uniqueDatabaseName()
         var database: Database? = null

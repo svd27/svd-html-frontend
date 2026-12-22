@@ -160,6 +160,18 @@ div("editor") {
 
 When the same control is re-declared in a managed render pass, its two-way binding refreshes the `onValueChange` callback and flow without stacking DOM listeners or collectors. For Ballast ViewModels, the [Ballast adapter](ballast/README.md) offers the same pattern through `bindTo(viewModel, value, onChange)`.
 
+## Summary sections and semantic classes
+
+`summarySection` from `svd-html-components` creates a managed native `<details>` section with a keyboard-operable `<summary>`, a concise preview, and a content region. The browser owns its expanded state, which is retained when the section is rerendered with the same managed key:
+
+```kotlin
+root.summarySection("appearance", label = "Appearance", summaryText = "Silver hair · travel-worn coat") {
+    textArea("description") { /* editor content */ }
+}
+```
+
+Reusable UI exposes semantic multi-class hooks that pair a component type with its role, such as `card character`, `card world`, `carousel image`, `editor section`, and `tag summary`. Use additional classes for modifiers or states (for example, `is-expanded` and `is-active`); prefer native state attributes such as `[open]` when available. Keep component styles in stylesheets rather than inline styles. Link `summary-section.css` from the host page to apply the optional responsive layout and disclosure styling.
+
 ## Carousel
 
 `carousel` from `svd-html-components` adds a named `<section>` containing a focusable, horizontally scrollable list of cards and compact previous/next buttons. Supply a stable managed `id`, a non-blank accessible name, and card content; use stable card keys when their presence or order can change:

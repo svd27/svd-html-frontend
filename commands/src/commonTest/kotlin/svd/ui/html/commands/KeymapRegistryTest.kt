@@ -31,6 +31,17 @@ class KeymapRegistryTest : FunSpec({
         keymaps.dispatch(KeyInput("c"), KeymapPlatform.LINUX) shouldBe KeymapDispatch.Execute("cancel")
     }
 
+    test("ignores empty keys without interrupting a pending sequence") {
+        val keymaps = KeymapRegistry().register(
+            KeymapBinding("cancel", listOf(KeyStroke("g"), KeyStroke("c"))),
+        )
+
+        keymaps.dispatch(KeyInput("g"), KeymapPlatform.LINUX) shouldBe KeymapDispatch.Pending
+        KeyStroke("Enter").matches(KeyInput(""), KeymapPlatform.LINUX) shouldBe false
+        keymaps.dispatch(KeyInput(""), KeymapPlatform.LINUX) shouldBe null
+        keymaps.dispatch(KeyInput("c"), KeymapPlatform.LINUX) shouldBe KeymapDispatch.Execute("cancel")
+    }
+
     test("supports runtime keymap removal") {
         val keymaps = KeymapRegistry().register(KeymapBinding("submit", listOf(KeyStroke("Enter"))))
 

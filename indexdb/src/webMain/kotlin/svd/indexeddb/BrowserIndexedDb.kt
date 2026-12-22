@@ -163,6 +163,9 @@ private class BrowserStoreScope(
 
     override suspend fun get(key: Key): JsonObject? = store.get(key.toNativeKey()).await().toJsonObject()
 
+    override suspend fun getStringField(key: Key, field: String): String? =
+        store.get(key.toNativeKey()).await().stringField(field)
+
     override suspend fun delete(key: Key) {
         store.delete(key.toNativeKey()).await()
     }
@@ -197,6 +200,9 @@ private class BrowserIndexScope(
 
     override fun entries(range: KeyRange?, direction: Direction): Flow<CursorEntry> =
         cursorEntries(index.openCursor(range.toNativeRange(), direction.toNativeDirection()))
+
+    override fun stringFieldValues(field: String, range: KeyRange?, direction: Direction): Flow<String?> =
+        cursorStringFieldValues(index.openCursor(range.toNativeRange(), direction.toNativeDirection()), field)
 }
 
 private class BrowserUpgradeScope(
@@ -370,6 +376,32 @@ private fun cursorEntries(request: IDBRequest<IDBCursorWithValue?>): Flow<Cursor
     }
 }.buffer(Channel.UNLIMITED)
 
+private fun cursorStringFieldValues(request: IDBRequest<IDBCursorWithValue?>, field: String): Flow<String?> =
+    callbackFlow<String?> {
+        request.onsuccess = EventHandler {
+            try {
+                val cursor = request.result
+                if (cursor == null) {
+                    close()
+                } else {
+                    val value = cursor.value.stringField(field)
+                    cursor.`continue`()
+                    val sendResult = trySend(value)
+                    if (sendResult.isFailure) close(sendResult.exceptionOrNull())
+                }
+            } catch (error: Throwable) {
+                close(error.toIndexedDbException())
+            }
+        }
+        request.onerror = EventHandler {
+            close(request.error.toIndexedDbException())
+        }
+        awaitClose {
+            request.onsuccess = null
+            request.onerror = null
+        }
+    }.buffer(Channel.UNLIMITED)
+
 private suspend fun <T : JsAny?> IDBRequest<T>.await(): T = suspendCancellableCoroutine { continuation ->
     onsuccess = EventHandler {
         if (continuation.isActive) continuation.resume(result)
@@ -384,6 +416,11 @@ private fun JsAny?.toJsonObject(): JsonObject? {
     val json = JSON.stringify(this) ?: throw IndexedDbException.TransactionAborted("IndexedDB returned an unserializable value")
     return Json.parseToJsonElement(json) as? JsonObject
         ?: throw IndexedDbException.TransactionAborted("IndexedDB returned a non-object JSON value")
+}
+
+private fun JsAny?.stringField(field: String): String? {
+    val fieldValue = this?.let { getStringFieldValue(it, field) } ?: return null
+    return fieldValue.toString()
 }
 
 private fun IDBValidKey.toKey(): Key {
@@ -433,3 +470,6 @@ private external object BrowserArray {
 
 @JsFun("(array) => array.length")
 private external fun arrayLength(array: JsAny): Int
+
+@JsFun("(value, field) => value != null && typeof value[field] === 'string' ? value[field] : null")
+private external fun getStringFieldValue(value: JsAny, field: String): JsAny?

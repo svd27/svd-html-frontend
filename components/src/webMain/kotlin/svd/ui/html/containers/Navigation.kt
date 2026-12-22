@@ -207,6 +207,10 @@ class Navigation<Key : Any> internal constructor(
                                 addClass("svd-navigation__submenu")
                                 li(id = "content") { requireNotNull(group.content).invoke(this) }
                             }
+                            submenuContainer.onEvent {
+                                click { setGroupExpanded(expansionKey, false) }
+                                change { setGroupExpanded(expansionKey, false) }
+                            }
                             groupSubmenus[expansionKey] = submenuContainer.element
                         }
 
