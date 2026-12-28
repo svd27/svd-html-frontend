@@ -194,4 +194,37 @@ class LayoutTest : FunSpec({
             testHost.removeChild("host")
         }
     }
+
+    test("BorderLayout resizable end aside exposes a keyboard separator and respects its maximum width") {
+        val testHost = ComponentTestHost(CoroutineScope(currentCoroutineContext()))
+        val host = Div()
+        testHost.addChild("host", host)
+        val layout = host.borderLayout(
+            id = "resizable-layout",
+            endAsideResizable = true,
+            endAsideInitialWidth = 0.39f,
+        ) {
+            center { +"Transcript" }
+            endAside { +"Summary" }
+        }
+        val separator = checkNotNull(layout.element.querySelector(".borderlayout-end-resizer")) {
+            "layout html=${layout.element.innerHTML}"
+        } as HTMLElement
+
+        separator.getAttribute("role") shouldBe "separator"
+        separator.getAttribute("aria-orientation") shouldBe "vertical"
+        separator.getAttribute("aria-label") shouldBe "Resize Panel"
+        separator.getAttribute("aria-valuemin") shouldBe "20"
+        separator.getAttribute("aria-valuemax") shouldBe "40"
+        separator.getAttribute("aria-valuenow") shouldBe "39"
+
+        separator.dispatchEvent(
+            js("new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true })")
+                .unsafeCast<web.events.Event>(),
+        )
+
+        separator.getAttribute("aria-valuenow") shouldBe "40"
+        layout.element.style.getPropertyValue("--borderlayout-end-width") shouldBe "40%"
+        testHost.removeChild("host")
+    }
 })

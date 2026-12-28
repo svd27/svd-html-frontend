@@ -99,6 +99,66 @@
     grid-template-columns: 0 minmax(0, 1fr) 0;
 }
 
+.borderlayout--resizable-end {
+    position: relative;
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr)
+        minmax(0, min(var(--borderlayout-end-width, 30%), var(--borderlayout-end-max-width, 40%)));
+}
+
+.borderlayout--resizable-end > aside.end {
+    min-width: 0;
+}
+
+.borderlayout--resizable-end.borderlayout--minimizable > aside.end:not([data-minimized]) {
+    padding-inline-end: 0;
+}
+
+.borderlayout--resizable-end > .region-toggle[data-region="end"] {
+    right: calc(var(--borderlayout-end-width, 30%) - 1rem);
+    z-index: 7;
+}
+
+.borderlayout--resizable-end[data-minimized-end] > .region-toggle[data-region="end"] {
+    right: 0.75rem;
+}
+
+.borderlayout-end-resizer {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: calc(var(--borderlayout-end-width, 30%) - 0.25rem);
+    z-index: 6;
+    width: 0.5rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: col-resize;
+    touch-action: none;
+}
+
+.borderlayout-end-resizer::before {
+    position: absolute;
+    inset-block: 45%;
+    inset-inline-start: calc(50% - 1px);
+    width: 2px;
+    border-radius: 2px;
+    background: color-mix(in srgb, currentColor 28%, transparent);
+    content: "";
+}
+
+.borderlayout-end-resizer:hover::before,
+.borderlayout-end-resizer:focus-visible::before {
+    background: var(--pico-primary, Highlight);
+}
+
+.borderlayout-end-resizer:focus-visible {
+    outline: 2px solid var(--pico-primary, Highlight);
+    outline-offset: -2px;
+}
+
+.borderlayout--resizable-end[data-minimized-end] > .borderlayout-end-resizer {
+    display: none;
+}
+
 .borderlayout--minimizable > aside {
     transition: width 180ms ease-out, visibility 0s;
 }
@@ -201,6 +261,10 @@
         transition: transform 180ms ease-out, visibility 0s;
     }
 
+    .borderlayout--resizable-end.borderlayout--minimizable > aside.end:not([data-minimized]) {
+        padding-inline-end: 1rem;
+    }
+
     .borderlayout--minimizable > aside.start {
         left: 0;
         transform: translateX(0);
@@ -228,6 +292,19 @@
     .region-toggle {
         position: fixed;
         z-index: 35;
+    }
+
+    .borderlayout--resizable-end > .region-toggle[data-region="end"] {
+        right: calc(min(22rem, 88vw) - 1rem);
+        z-index: 35;
+    }
+
+    .borderlayout--resizable-end[data-minimized-end] > .region-toggle[data-region="end"] {
+        right: 0.75rem;
+    }
+
+    .borderlayout-end-resizer {
+        display: none;
     }
 }
 

@@ -60,6 +60,8 @@ class ContainerEventHandlers<T : Container<*>> internal constructor(private val 
 
     fun pointerDown(handler: suspend T.(Event) -> Unit) = container.registerEventHandler(pointerDownEventType, handler)
 
+    fun pointerMove(handler: suspend T.(Event) -> Unit) = container.registerEventHandler(pointerMoveEventType, handler)
+
     fun pointerUp(handler: suspend T.(Event) -> Unit) = container.registerEventHandler(pointerUpEventType, handler)
 
     fun pointerCancel(handler: suspend T.(Event) -> Unit) = container.registerEventHandler(pointerCancelEventType, handler)
